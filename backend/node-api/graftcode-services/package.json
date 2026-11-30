@@ -1,0 +1,8 @@
+{
+  "name": "flowtask-receivers",
+  "version": "1.0.0",
+  "description": "FlowTask workspace operations for Graftcode Gateway",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "type": "commonjs"
+}

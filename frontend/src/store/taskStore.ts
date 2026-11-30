@@ -12,7 +12,7 @@ import {
 // ---- State shape ----
 
 interface TaskState {
-  /** All tasks for the current user */
+  /** Personal tasks for the current user */
   tasks: Task[];
   /** Total count from the server (for pagination) */
   total: number;

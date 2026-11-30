@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { ActionItem, FollowUp, MeetingDetail, WorkspaceMeeting, WorkspaceSnapshot } from '../../../../../shared/types/workspace';
 import { workspaceRequest } from '../../../api/workspaces';
 import { Empty, Feedback } from './WorkspaceFeedback';
@@ -15,18 +15,18 @@ function MeetingForm({ data, busy, meeting, save }: {
   return <form className="ws-form" onSubmit={(event) => {
     event.preventDefault(); const values = jsonForm(event);
     const form = new FormData(event.currentTarget);
-    const sameDate = meeting && values.starts_at === localInput(meeting.starts_at);
     save({
-      ...values, project_id: values.project_id || null, starts_at: sameDate ? meeting.starts_at : toIso(form.get('starts_at')),
-      timezone: sameDate ? meeting.timezone : Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ...values, title: meeting?.title ?? values.title, project_id: values.project_id || null,
+      starts_at: meeting?.starts_at ?? toIso(form.get('starts_at')),
+      timezone: meeting?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       participants: form.getAll('participants'),
     });
   }}>
-    <label>Title<input name="title" required maxLength={200} defaultValue={meeting?.title} /></label>
+    {!meeting && <label>Meeting name<input name="title" required maxLength={200} /></label>}
     <label>Description<textarea name="description" maxLength={5000} defaultValue={meeting?.description} /></label>
     <label>Agenda<textarea name="agenda" maxLength={5000} defaultValue={meeting?.agenda} /></label>
     <div className="ws-fields">
-      <label>Date and time<input name="starts_at" type="datetime-local" required defaultValue={localInput(meeting?.starts_at ?? null)} /></label>
+      {!meeting && <label>Date and time<input name="starts_at" type="datetime-local" required /></label>}
       <label>Project<select name="project_id" defaultValue={meeting?.project_id ?? ''}><option value="">No project</option>
         {data.projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
       <label>Visibility<select name="visibility" defaultValue={meeting?.visibility ?? 'team'}><option value="team">Entire organization</option>
@@ -37,16 +37,18 @@ function MeetingForm({ data, busy, meeting, save }: {
     <fieldset><legend>Participants</legend><div className="ws-check-list">{data.members.map((member) =>
       <label className="ws-check" key={member.user_id}><input type="checkbox" name="participants" value={member.user_id}
         defaultChecked={meeting?.participants.includes(member.user_id)} />{member.name || member.email}</label>)}</div></fieldset>
-    <button disabled={busy}>{meeting ? 'Save meeting' : 'Create meeting'}</button>
+    <button disabled={busy}>{meeting ? 'Save settings' : 'Create meeting'}</button>
   </form>;
 }
 
 export function MeetingsPanel({ data, refresh }: WorkspaceProps) {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
-  const action = useAction();
+  const create = useAction();
+  const remove = useAction();
   const org = data.organization.id;
   const base = `/workspaces/${org}/meetings`;
+  const canManage = data.role !== 'member';
   const term = search.trim().toLowerCase();
   const meetings = data.meetings.filter((meeting) => [meeting.title, meeting.description, meeting.agenda].some((value) => value.toLowerCase().includes(term)));
   return <>
@@ -54,26 +56,75 @@ export function MeetingsPanel({ data, refresh }: WorkspaceProps) {
       <input type="search" aria-label="Search meetings" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search meetings" />
     </div>
       {!meetings.length && <Empty>{term ? 'No meetings match your search.' : 'No meetings scheduled yet.'}</Empty>}
-      <ul className="ws-list">{meetings.map((meeting) => <li key={meeting.id}>
-        <div><Link to={`${base}/${meeting.id}`}>{meeting.title}</Link><p>{dateLabel(meeting.starts_at)}</p></div>
-        <span className="ws-tag">{meeting.status}</span>
+      <ul className="ws-list ws-meeting-list">{meetings.map((meeting) => <li key={meeting.id}>
+        <div><Link to={`${base}/${meeting.id}`}>{meeting.title}</Link><p><time dateTime={meeting.starts_at}>{dateLabel(meeting.starts_at)}</time></p></div>
+        <div className="ws-inline ws-meeting-actions"><span className="ws-tag">{meeting.status}</span>
+          {canManage && <>
+            <Link className="ws-meeting-action" to={`${base}/${meeting.id}?edit=1`} aria-label={`Edit ${meeting.title}`}>Edit</Link>
+            <button className="ws-meeting-action ws-meeting-delete" type="button" disabled={remove.busy}
+              aria-label={`Delete ${meeting.title}`} onClick={() => {
+                if (!window.confirm(`Delete “${meeting.title}” and its transcript? This cannot be undone.`)) return;
+                void remove.run(async () => {
+                  await workspaceRequest(`/${org}/meetings/${meeting.id}`, 'DELETE');
+                  await refresh();
+                }, 'Meeting deleted');
+              }}>Delete</button>
+          </>}
+        </div>
       </li>)}</ul>
+      <Feedback {...remove} />
     </section>
-    {data.role !== 'member' && <details className="ws-card"><summary>Create a meeting</summary>
-      <MeetingForm data={data} busy={action.busy} save={(input) => void action.run(async () => {
+    {canManage && <details className="ws-card"><summary>Create a meeting</summary>
+      <MeetingForm data={data} busy={create.busy} save={(input) => void create.run(async () => {
         const meeting = await workspaceRequest<WorkspaceMeeting>(`/${org}/meetings`, 'POST', input);
         await refresh(); navigate(`${base}/${meeting.id}`);
-      }, 'Meeting created')} /><Feedback {...action} />
+      }, 'Meeting created')} /><Feedback {...create} />
     </details>}
   </>;
+}
+
+function EditMeetingForm({ meeting, transcriptLocked, detailPath, busy, save }: {
+  meeting: MeetingDetail; transcriptLocked: boolean; detailPath: string; busy: boolean;
+  save: (input: { title: string; starts_at: string; transcript?: string; analysis_version?: string | null }) => void;
+}) {
+  const localStart = localInput(meeting.starts_at);
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return <form className="ws-form" onSubmit={(event) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const startsAt = form.get('starts_at');
+    const starts_at = startsAt === localStart ? meeting.starts_at : toIso(startsAt);
+    if (!starts_at) return;
+    const title = String(form.get('title'));
+    const transcript = form.get('transcript');
+    const sourceChanged = typeof transcript === 'string' && transcript !== meeting.transcript.replace(/\r\n?/g, '\n');
+    save({ title, starts_at, ...(sourceChanged ? { transcript, analysis_version: meeting.analysis_version } : {}) });
+  }}>
+    <label>Meeting name<input name="title" required maxLength={200} defaultValue={meeting.title} disabled={busy} /></label>
+    <label>Date and time<input name="starts_at" type="datetime-local" required defaultValue={localStart} disabled={busy}
+      aria-describedby="ws-meeting-timezone" /></label>
+    <small id="ws-meeting-timezone">Time shown in {timezone}.</small>
+    {transcriptLocked ? <small>The transcript is locked because this meeting has approved action items.</small> : <>
+      <label>Transcript or notes<textarea name="transcript" defaultValue={meeting.transcript} maxLength={80000} disabled={busy} /></label>
+      {meeting.analysis && <small>Changing the transcript clears the current analysis and unapproved action items.</small>}
+    </>}
+    <div className="ws-inline">
+      <button disabled={busy}>Save changes</button>
+      <Link to={detailPath}>Cancel</Link>
+    </div>
+  </form>;
 }
 
 export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps & { meetingId: string }) {
   const [meeting, setMeeting] = useState<MeetingDetail>();
   const [error, setError] = useState('');
   const [followUp, setFollowUp] = useState<FollowUp>();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const action = useAction();
   const base = `/${data.organization.id}/meetings/${meetingId}`;
+  const listPath = `/workspaces/${data.organization.id}/meetings`;
+  const detailPath = `${listPath}/${meetingId}`;
   useEffect(() => {
     let current = true;
     void workspaceRequest<MeetingDetail>(base).then((value) => { if (current) setMeeting(value); })
@@ -89,21 +140,30 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
     setMeeting(await workspaceRequest<MeetingDetail>(base + path, method, input));
     await refresh();
   };
-  const submitTranscript = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const file = form.get('file');
-    const input = file instanceof File && file.size ? form : { transcript: form.get('transcript') };
-    void action.run(() => updateMeeting('/transcript', 'POST', input), 'Meeting source saved');
-  };
+  if (canManage && params.get('edit') === '1') return <>
+    <Link to={listPath}>← All meetings</Link>
+    <section className="ws-card"><h2>Edit meeting</h2>
+      <EditMeetingForm meeting={meeting} transcriptLocked={approved.size > 0} detailPath={detailPath} busy={action.busy}
+        save={(input) => void action.run(async () => {
+          await updateMeeting('', 'PATCH', input);
+          setFollowUp(undefined);
+          navigate(detailPath, { replace: true });
+        }, 'Meeting updated')} />
+      <Feedback {...action} />
+    </section>
+  </>;
   return <>
-    <Link to={`/workspaces/${data.organization.id}/meetings`}>← All meetings</Link>
-    <section className="ws-card"><div className="ws-row"><h2>{meeting.title}</h2><span className="ws-tag">{meeting.status}</span></div>
+    <Link to={listPath}>← All meetings</Link>
+    <section className="ws-card"><div className="ws-row"><h2>{meeting.title}</h2>
+      <div className="ws-inline"><span className="ws-tag">{meeting.status}</span>
+        {canManage && <Link className="ws-meeting-action" to={`${detailPath}?edit=1`}>Edit meeting</Link>}
+      </div>
+    </div>
       <p>{dateLabel(meeting.starts_at)} · {project?.name || 'No linked project'} · {meeting.visibility === 'team' ? 'Organization' : 'Participants and managers'}</p>
       {meeting.description && <p className="ws-pre">{meeting.description}</p>}
       <h3>Participants</h3><p>{attendees.map((member) => member.name || member.email).join(', ') || 'No participants selected.'}</p>
       <h3>Agenda</h3><p className="ws-pre">{meeting.agenda || 'No agenda added.'}</p>
-      {canManage && <details><summary>Edit meeting details</summary>
+      {canManage && <details><summary>Edit meeting settings</summary>
         <MeetingForm data={data} meeting={meeting} busy={action.busy} save={(input) => void action.run(() => updateMeeting('', 'PUT', input), 'Meeting updated')} />
       </details>}
     </section>
@@ -112,10 +172,14 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
       {meeting.source_name && <p>Source · {meeting.source_name}</p>}
       {meeting.transcript ? <details><summary>Read transcript</summary><p className="ws-pre ws-transcript">{meeting.transcript}</p></details> : <Empty>No transcript or notes saved.</Empty>}
       {canManage && approved.size === 0 && <>
-        <form key={meeting.analysis_version ?? 'new'} className="ws-form" onSubmit={submitTranscript}>
-          <label>Paste transcript or notes<textarea name="transcript" defaultValue={meeting.transcript} maxLength={80000} /></label>
-          <label>Or upload a file<input name="file" type="file" accept=".txt,.md,.vtt,.srt,.mp3,.wav,.m4a,.aac,.ogg,.webm,.mp4" /></label>
-          <button disabled={action.busy}>Save meeting source</button>
+        <p><Link to={`${detailPath}?edit=1`}>Edit transcript</Link></p>
+        <form key={meeting.analysis_version ?? 'new'} className="ws-form" onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          void action.run(() => updateMeeting('/transcript', 'POST', form), 'Meeting source saved');
+        }}>
+          <label>Transcript or audio file<input name="file" type="file" required accept=".txt,.md,.vtt,.srt,.mp3,.wav,.m4a,.aac,.ogg,.webm,.mp4" /></label>
+          <button disabled={action.busy}>Upload meeting source</button>
         </form>
         {meeting.transcript && <button className="ws-spaced" disabled={action.busy} onClick={() => {
           if (meeting.analysis && !window.confirm('Replace the current analysis and its unapproved action items?')) return;

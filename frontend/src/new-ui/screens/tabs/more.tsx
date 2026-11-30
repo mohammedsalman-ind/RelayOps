@@ -30,6 +30,7 @@ const GROUPS: {
     title: 'Account',
     items: [
       { label: 'Profile', icon: 'person-outline', route: '/profile' },
+      { label: 'Graftcode Control Center', icon: 'grid-outline', route: '/graftcode', hint: 'Gateway status and live tool activity' },
     ],
   },
 ];

@@ -13,6 +13,8 @@ interface TaskListResponse {
   total: number;
 }
 
+const personalTaskParams = { scope: 'personal' };
+
 /** Query params accepted by GET /api/tasks */
 export interface TaskFiltersParams {
   status?: TaskStatus | '';
@@ -27,7 +29,7 @@ export interface TaskFiltersParams {
 }
 
 /**
- * Fetch all tasks for the authenticated user.
+ * Fetch personal tasks for the authenticated user.
  */
 export async function getTasksApi(
   filters: TaskFiltersParams = {}
@@ -37,16 +39,16 @@ export async function getTasksApi(
     Object.entries(filters).filter(([, v]) => v !== undefined && v !== '')
   );
   const { data } = await apiClient.get<ApiResponse<TaskListResponse>>('/api/tasks', {
-    params,
+    params: { ...params, ...personalTaskParams },
   });
   return data;
 }
 
 /**
- * Fetch a single task by ID.
+ * Fetch a personal task by ID.
  */
 export async function getTaskApi(id: string): Promise<ApiResponse<{ task: Task }>> {
-  const { data } = await apiClient.get<ApiResponse<{ task: Task }>>(`/api/tasks/${id}`);
+  const { data } = await apiClient.get<ApiResponse<{ task: Task }>>(`/api/tasks/${id}`, { params: personalTaskParams });
   return data;
 }
 
@@ -83,7 +85,8 @@ export async function patchTaskStatusApi(
 ): Promise<ApiResponse<{ task: Task }>> {
   const { data } = await apiClient.patch<ApiResponse<{ task: Task }>>(
     `/api/tasks/${id}/status`,
-    { status }
+    { status },
+    { params: personalTaskParams }
   );
   return data;
 }

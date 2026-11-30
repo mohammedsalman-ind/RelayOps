@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "rootDir": "./src/graftcode-services",
+    "outDir": "./graftcode-services/dist"
+  },
+  "include": ["src/graftcode-services"]
+}

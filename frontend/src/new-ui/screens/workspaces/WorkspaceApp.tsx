@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import type { Invitation, Membership, Organization, WorkspaceAnswer, WorkspaceSnapshot } from '../../../../../shared/types/workspace';
-import { workspaceRequest } from '../../../api/workspaces';
+import type { Invitation, Membership, Organization, WorkspaceSnapshot } from '../../../../../shared/types/workspace';
+import { workspaceChangesChannel, workspaceRequest } from '../../../api/workspaces';
 import { useAuthStore } from '../../../store/authStore';
 import { useNotificationStore } from '../../../store/notificationStore';
 import Auth from '../onboarding/auth';
 import { MeetingDetailView, MeetingsPanel } from './WorkspaceMeetings';
 import { ProjectsPanel, TasksPanel, InsightsPanel } from './WorkspaceTasks';
 import { Empty, Feedback } from './WorkspaceFeedback';
+import { WorkspaceSwitcher } from './WorkspaceEntry';
 import { dateLabel, jsonForm, memberName, messageFor, metricCounts, overdue, useAction, type WorkspaceProps } from './workspaceState';
 import './workspace.css';
 
@@ -46,8 +47,10 @@ export function WorkspacePicker() {
   };
   useEffect(() => { void read().catch((error) => setLoadError(messageFor(error))).finally(() => setLoading(false)); }, []);
   return <div className="ws-shell"><main className="ws-content ws-picker">
-    <Link to="/today">← Personal workspace</Link>
-    <h1>Workspaces</h1>
+    <header className="ws-page-head">
+      <h1>Organization workspaces</h1>
+      <div className="ws-page-actions"><WorkspaceSwitcher /></div>
+    </header>
     <Feedback busy={loading || action.busy} error={loadError || action.error} />
     <div className="ws-grid">
       <section className="ws-card"><h2>Your organizations</h2>
@@ -96,22 +99,30 @@ export function JoinWorkspace() {
 export function WorkspaceApp() {
   const { org = '', section, meetingId } = useParams();
   const activeOrg = useRef(org);
+  const requestNumber = useRef(0);
   activeOrg.current = org;
   const [loaded, setLoaded] = useState<{ key: string; snapshot: WorkspaceSnapshot }>();
   const [loadError, setLoadError] = useState<{ key: string; message: string }>();
-  const refresh = async () => {
-    const snapshot = await workspaceRequest<WorkspaceSnapshot>(`/${org}`);
-    if (activeOrg.current !== org) return;
-    setLoaded({ key: org, snapshot });
-    setLoadError(undefined);
-  };
-  useEffect(() => {
-    let current = true;
-    void workspaceRequest<WorkspaceSnapshot>(`/${org}`).then((snapshot) => {
-      if (current) setLoaded({ key: org, snapshot });
-    }).catch((error) => { if (current) setLoadError({ key: org, message: messageFor(error) }); });
-    return () => { current = false; };
+  const refresh = useCallback(async () => {
+    const id = ++requestNumber.current;
+    const ownsResult = () => activeOrg.current === org && requestNumber.current === id;
+    try {
+      const snapshot = await workspaceRequest<WorkspaceSnapshot>(`/${org}`);
+      if (!ownsResult()) return;
+      setLoaded({ key: org, snapshot });
+      setLoadError(undefined);
+    } catch (error) {
+      if (ownsResult()) setLoadError({ key: org, message: messageFor(error) });
+      throw error;
+    }
   }, [org]);
+  useEffect(() => {
+    const load = () => void refresh().catch(() => undefined);
+    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(workspaceChangesChannel);
+    if (channel) channel.onmessage = ({ data }) => { if (data === org) load(); };
+    load();
+    return () => { requestNumber.current += 1; channel?.close(); };
+  }, [org, refresh]);
   const data = loaded?.key === org ? loaded.snapshot : undefined;
   const error = loadError?.key === org ? loadError.message : undefined;
   const page = pages.find((item) => item.toLowerCase() === section) ?? 'Overview';
@@ -124,11 +135,15 @@ export function WorkspaceApp() {
       </div>
       <nav aria-label="Organization">{pages.map((item) => <NavLink end={item === 'Overview'} key={item}
         to={item === 'Overview' ? base : `${base}/${item.toLowerCase()}`}>{item}</NavLink>)}</nav>
-      <div className="ws-switch"><Link to="/workspaces">Switch workspace</Link><Link to="/today">Personal workspace</Link></div>
+      <div className="ws-switch"><Link to={`/jerry?workspace=${org}`}>Ask Jerry</Link><Link to="/workspaces">All organizations</Link></div>
     </aside>
     <main className="ws-content">
       <header className="ws-page-head"><div><p>{data?.organization.name ?? 'Workspace'}</p><h1>{page}</h1></div>
-        {data && <span className="ws-tag">{data.role}</span>}</header>
+        <div className="ws-page-actions">
+          {data && <span className="ws-tag">{data.role}</span>}
+          <WorkspaceSwitcher />
+        </div>
+      </header>
       {!data && <Feedback busy={!error} error={error} />}
       {data && <div key={org + page + (meetingId ?? '')}>
         {page === 'Overview' && <Overview data={data} />}
@@ -197,22 +212,18 @@ function WorkspaceNotifications({ workspaceId }: { workspaceId: string }) {
 }
 
 function JerryPanel({ org }: { org: string }) {
-  const [answer, setAnswer] = useState<WorkspaceAnswer>();
-  const action = useAction();
+  const navigate = useNavigate();
   return <section className="ws-card ws-jerry"><h2>Ask Jerry</h2>
     <form className="ws-form" onSubmit={(event) => {
-      event.preventDefault(); const question = jsonForm(event).question;
-      void action.run(async () => { setAnswer(await workspaceRequest<WorkspaceAnswer>(`/${org}/ask`, 'POST', { question })); });
+      event.preventDefault();
+      const draft = String(jsonForm(event).question || '').trim();
+      if (draft) navigate(`/jerry?workspace=${org}`, { state: { draft } });
     }}><label>Question<input name="question" maxLength={1000} required placeholder="Which tasks are still pending from the last meeting?" /></label>
-      <button disabled={action.busy}>Ask Jerry</button></form>
-    <Feedback {...action} />
-    {answer && <div aria-live="polite"><p className="ws-pre">{answer.answer}</p>
-      {!!answer.sources?.length && <p>Sources · {answer.sources.map((source) => source.title).join(' · ')}</p>}</div>}
+      <button>Continue in Jerry</button></form>
   </section>;
 }
 
 function MembersPanel({ data, refresh }: WorkspaceProps) {
-  const [link, setLink] = useState('');
   const action = useAction();
   const base = `/${data.organization.id}`;
   const currentUser = useAuthStore((state) => state.user?.id);
@@ -226,21 +237,56 @@ function MembersPanel({ data, refresh }: WorkspaceProps) {
         }}><option>member</option><option>manager</option><option>admin</option></select>
         : <span className="ws-tag">{member.role}</span>}
     </li>)}</ul><Feedback {...action} /></section>
-    {data.role === 'admin' && <section className="ws-card"><h2>Invite a member</h2>
-      <form className="ws-form" onSubmit={(event) => {
-        event.preventDefault();
-        const values = jsonForm(event);
-        void action.run(async () => {
-          const invite = await workspaceRequest<{ link: string; emailed: boolean }>(base + '/invitations', 'POST', {
-            email: values.email, role: values.role, send_email: values.send_email === 'on',
-          });
-          setLink(invite.link);
-          toast.success(invite.emailed ? 'Invitation emailed' : 'Invitation link ready to share');
-        });
-      }}><label>Email<input name="email" type="email" required /></label><label>Role<select name="role"><option value="member">Member</option><option value="manager">Manager</option></select></label>
-        <label className="ws-check"><input name="send_email" type="checkbox" /> Email the invitation</label><button disabled={action.busy}>Create invitation</button>
-      </form>{link && <label className="ws-link-copy">Share this link<input aria-label="Invitation link" value={link} readOnly onFocus={(event) => event.currentTarget.select()} /></label>}</section>}
+    {data.role === 'admin' && <MemberAccessForm base={base} refresh={refresh} />}
   </div>;
+}
+
+function MemberAccessForm({ base, refresh }: { base: string; refresh: WorkspaceProps['refresh'] }) {
+  const [invite, setInvite] = useState(false);
+  const [link, setLink] = useState('');
+  const [submittedInvitation, setSubmittedInvitation] = useState(false);
+  const action = useAction();
+
+  return <section className="ws-card"><h2>Add a member</h2>
+    <div className="ws-inline" role="group" aria-label="How to add a member">
+      <button type="button" aria-pressed={!invite} disabled={action.busy} onClick={() => setInvite(false)}>Add directly</button>
+      <button type="button" aria-pressed={invite} disabled={action.busy} onClick={() => setInvite(true)}>Invite</button>
+    </div>
+    <form className="ws-form" onSubmit={(event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const { email, role, send_email } = jsonForm(event);
+      setSubmittedInvitation(invite);
+      void action.run(async () => {
+        if (invite) {
+          setLink('');
+          const result = await workspaceRequest<{ link: string; emailed: boolean }>(base + '/invitations', 'POST', {
+            email, role, send_email: send_email === 'on',
+          });
+          setLink(result.link);
+          toast.success(result.emailed ? 'Invitation emailed' : 'Invitation link ready to share');
+          return;
+        }
+
+        const { added } = await workspaceRequest<{ added: boolean }>(base + '/members', 'POST', { email, role });
+        await refresh();
+        if (added) {
+          form.reset();
+          toast.success('Member added');
+        } else {
+          toast('This account is already a member');
+        }
+      });
+    }}>
+      <label>Email<input name="email" type="email" required disabled={action.busy} aria-describedby={invite ? undefined : 'ws-direct-member-hint'} /></label>
+      {!invite && <small id="ws-direct-member-hint">Use the email from their verified FlowTask account.</small>}
+      <label>Role<select name="role" disabled={action.busy}><option value="member">Member</option><option value="manager">Manager</option></select></label>
+      {invite && <label className="ws-check"><input name="send_email" type="checkbox" disabled={action.busy} /> Email the invitation</label>}
+      <button disabled={action.busy}>{invite ? 'Create invitation' : 'Add member'}</button>
+    </form>
+    <Feedback busy={action.busy} error={submittedInvitation === invite ? action.error : ''} />
+    {invite && link && <label className="ws-link-copy">Share this link<input aria-label="Invitation link" value={link} readOnly onFocus={(event) => event.currentTarget.select()} /></label>}
+  </section>;
 }
 
 function SettingsPanel({ data, refresh }: WorkspaceProps) {

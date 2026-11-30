@@ -1,6 +1,8 @@
 import axios from 'axios';
 import api from './client';
 
+export const workspaceChangesChannel = 'flowtask:workspace-changes';
+
 export async function workspaceRequest<T>(path = '', method = 'GET', data?: unknown): Promise<T> {
   try {
     const response = await api.request<{ data: T }>({

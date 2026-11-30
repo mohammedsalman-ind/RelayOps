@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { toast, Toaster } from 'react-hot-toast';
 import { AppShell } from './new-ui/AppShell';
 import Auth from './new-ui/screens/onboarding/auth';
@@ -9,14 +9,15 @@ import Today from './new-ui/screens/tabs/today';
 import Tasks from './new-ui/screens/tabs/tasks';
 import Calendar from './new-ui/screens/tabs/calendar';
 import Jerry from './new-ui/screens/tabs/jerry';
+import GraftcodeCenter from './new-ui/screens/GraftcodeCenter';
 import More from './new-ui/screens/tabs/more';
 import Focus from './new-ui/screens/focus';
 import Insights from './new-ui/screens/insights';
 import Board from './new-ui/screens/board/id';
 import { MeetingScreen, ProfileScreen } from './new-ui/screens/extra';
 import { useAuthStore } from './store/authStore';
-import { useTaskStore } from './store/taskStore';
 import { JoinWorkspace, WorkspaceApp, WorkspacePicker } from './new-ui/screens/workspaces/WorkspaceApp';
+import { WorkspaceEntry, workspaceChooserPath } from './new-ui/screens/workspaces/WorkspaceEntry';
 
 function RequireAuth() {
   const { isAuthenticated, isLoading } = useAuthStore();
@@ -26,14 +27,12 @@ function RequireAuth() {
 
 function AuthPage({ mode }: { mode: 'create' | 'login' }) {
   const authenticated = useAuthStore((state) => state.isAuthenticated);
-  return authenticated ? <Navigate to="/today" replace /> : <Auth initialMode={mode} />;
+  return authenticated ? <Navigate to={workspaceChooserPath} replace /> : <Auth initialMode={mode} />;
 }
 
 function AppRoutes() {
-  const isWorkspace = useLocation().pathname.startsWith('/workspaces');
   const checkAuth = useAuthStore((state) => state.checkAuth);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const fetchTasks = useTaskStore((state) => state.fetchTasks);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -41,10 +40,6 @@ function AppRoutes() {
     void checkAuth().finally(() => { if (active) setReady(true); });
     return () => { active = false; };
   }, [checkAuth]);
-
-  useEffect(() => {
-    if (ready && isAuthenticated && !isWorkspace) void fetchTasks({ limit: 200 });
-  }, [ready, isAuthenticated, isWorkspace, fetchTasks]);
 
   useEffect(() => {
     const onError = (event: Event) => {
@@ -60,13 +55,14 @@ function AppRoutes() {
   return (
     <>
       <Routes>
-        <Route path="/" element={<Navigate to={isAuthenticated ? '/today' : '/welcome'} replace />} />
-        <Route path="/welcome" element={isAuthenticated ? <Navigate to="/today" replace /> : <div className="flow-introduction"><Welcome /></div>} />
-        <Route path="/intro" element={isAuthenticated ? <Navigate to="/today" replace /> : <div className="flow-introduction"><Intro /></div>} />
+        <Route path="/" element={<Navigate to={isAuthenticated ? workspaceChooserPath : '/welcome'} replace />} />
+        <Route path="/welcome" element={isAuthenticated ? <Navigate to={workspaceChooserPath} replace /> : <div className="flow-introduction"><Welcome /></div>} />
+        <Route path="/intro" element={isAuthenticated ? <Navigate to={workspaceChooserPath} replace /> : <div className="flow-introduction"><Intro /></div>} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="create" />} />
         <Route path="/join/:token" element={<JoinWorkspace />} />
         <Route element={<RequireAuth />}>
+          <Route path={workspaceChooserPath} element={<WorkspaceEntry />} />
           <Route path="/workspaces" element={<WorkspacePicker />} />
           <Route path="/workspaces/:org/:section?/:meetingId?" element={<WorkspaceApp />} />
           <Route element={<AppShell />}>
@@ -74,6 +70,7 @@ function AppRoutes() {
             <Route path="/tasks" element={<Tasks />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/jerry" element={<Jerry />} />
+            <Route path="/graftcode" element={<GraftcodeCenter />} />
             <Route path="/more" element={<More />} />
             <Route path="/focus" element={<Focus />} />
             <Route path="/insights" element={<Insights />} />

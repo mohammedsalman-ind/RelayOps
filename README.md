@@ -1,10 +1,36 @@
-# FlowTask
+# FlowTask — Autonomous AI Workforce Manager
+
+**Build with GraftCode · PS11 — AI Agents & MCP**
+
+Meeting decisions, overdue tasks, and team availability live in separate views. A manager has to reconcile those records and then update assignments one by one. FlowTask brings these steps into Jerry, an agent that reads the selected workspace, proposes exact changes, and executes the reviewed plan. The existing task, calendar, meeting, and notification views reflect the resulting Supabase records.
 
 FlowTask is a task management application with a web client, Android/iOS mobile app, Node API, and Python AI service. The clients use the Node API for application requests, and the Node API persists application data in Supabase. The mobile app also uses Supabase client configuration for OAuth and password-reset flows. AI requests use the Python ML API, directly from the web voice task flow or through the Node API from mobile.
 
 The web welcome screen includes a short walkthrough before registration. In the mobile app, open **More → Set up your flow** to set your planning style, favorite spaces, and reminder preferences.
 
 ## Architecture
+
+The previous web Jerry used a REST intent parser backed by Python and Node route handlers. Web Jerry now uses a bounded Gemini planning loop, a standard MCP client, and real Graftcode Gateway receivers. FlowTask keeps its existing sign-in, workspace administration, uploads, Python meeting analysis, Expo app, and database schema.
+
+```mermaid
+flowchart LR
+    Web["FlowTask web · Jerry and Control Center"] -->|Authenticated agent REST| Agent["Node API · planner and approval"]
+    Agent -->|Structured decisions| Gemini["Gemini"]
+    Agent -->|Discover and execute| Client["MCP client"]
+    Client -->|Streamable HTTP| Gateway["Graftcode Gateway"]
+    Gateway -->|Hosts static receivers| Receivers["Task · Workspace · Meeting · Planning · Analytics · Notification"]
+    Receivers -->|User JWT and RLS · workspace RPCs| DB[("Supabase Auth & Postgres")]
+    Web -->|Generated project progress Graft| Gateway
+    Receivers -->|Planning calls a generated WorkspaceService Graft| WorkspaceGateway["Independent WorkspaceService Gateway"]
+    WorkspaceGateway --> DB
+    Gateway --> Vision["Graftcode Vision"]
+    Client -->|Measured invocation events| Agent
+    Web -->|Auth, uploads and existing workflows| REST["FlowTask REST API"]
+    REST --> DB
+    REST --> ML["Python meeting analysis"]
+```
+
+Graftcode analyzes the compiled receiver package and publishes its public static methods as MCP tools. Jerry reads `tools/list` and uses the returned names and input schemas to validate and invoke tools. Gemini interprets the user request and observes results. The application issues call credentials and holds proposed writes until the user approves them. Workspace RPCs enforce roles, write activity and send in-app notifications. See the [implementation and verified method list](GRAFTCODE_INTEGRATION.md) and the [two-minute demo](DEMO.md).
 
 | Component | Location | Technology |
 | --- | --- | --- |
@@ -17,7 +43,8 @@ The web welcome screen includes a short walkthrough before registration. In the 
 
 ## Requirements
 
-- Node.js 20 or newer and npm 10 or newer
+- Node.js 24 LTS and npm 10 or newer for the web, Node API, and Gateway launcher
+- Graftcode Gateway 1.5.1 for the verified MCP contract
 - Python 3.11 for the ML API
 - A Supabase project
 - A Gemini API key for AI features
@@ -57,7 +84,8 @@ Copy the applicable `.env.example` to `.env` and set values locally. Keep `.env`
 
 | File | Variable names |
 | --- | --- |
-| `backend/node-api/.env` | `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY`, `ML_API_URL`, `FRONTEND_URL`, `AUTH_EMAIL_REDIRECT_TO`, `AUTH_AUTO_CONFIRM_EMAIL`, `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY`, `SENDGRID_API_KEY` |
+| `backend/node-api/.env` | `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY`, `ML_API_URL`, `FRONTEND_URL`, `AUTH_EMAIL_REDIRECT_TO`, `AUTH_AUTO_CONFIRM_EMAIL`, `ORG_AI_SHARED_SECRET`, email provider settings |
+| `backend/node-api/.env` for Jerry | `GEMINI_API_KEY`, `GEMINI_MODEL`, `FLOWTASK_GRAFT_SECRET`, `FLOWTASK_GRAFT_MCP_URL`, `FLOWTASK_GRAFT_VISION_URL`, `GC_PROJECT_KEY`, optional `FLOWTASK_GRAFT_GATEWAY_BIN` |
 | `backend/ml-api/.env` | `GEMINI_API_KEY`, `PORT`, `GEMINI_MODEL` |
 | `frontend/.env` | `VITE_NODE_API_URL`, `VITE_ML_API_URL` |
 | `mobile-app/.env` | `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_AUTH_REDIRECT_URL` |
@@ -70,7 +98,33 @@ Some example files retain older integration settings that current source does no
 
 ## Database setup
 
-Database setup is not yet represented by one unambiguous migration chain. `database/migration.sql` provides the initial users, goals, tasks, habits, meetings, and notifications schema; `database/patch_meeting_columns.sql` repeats some meeting/task column additions. `backend/node-api/migrations/003` through `011` add assignments, recurring-task fields, and RLS changes, and some later files repeat earlier additions. Confirm the intended starting schema and migration order against the target database before applying SQL. Do not run both sets as a batch or treat this README as an approved production migration sequence.
+The isolated local Supabase workspace demo was verified with these SQL files in order.
+
+1. [Base FlowTask schema](database/migration.sql)
+2. [010 task and assignment catch-up](backend/node-api/migrations/010_ensure_assignee_and_more.sql)
+3. [011 RLS policies](backend/node-api/migrations/011_ensure_rls_policies.sql)
+4. [012 organization workspaces](backend/node-api/migrations/012_organization_workspace.sql)
+5. [013 idempotent agent writes](backend/node-api/migrations/013_idempotent_workspace_task.sql)
+6. [014 explicit Data API grants](backend/node-api/migrations/014_data_api_grants.sql)
+7. [015 direct workspace member addition](backend/node-api/migrations/015_manual_workspace_members.sql)
+8. [016 workspace meeting edits and deletion](backend/node-api/migrations/016_workspace_meeting_crud.sql)
+
+On an existing project, check its applied migrations first because some earlier SQL patches overlap. Migration 013 provides retry-safe workspace task creation and a transaction-level team visibility check for agent meeting approval. Migration 014 grants the signed-in and server roles access to the base tables they use. This is required when automatic Data API exposure is disabled. Existing row-level policies continue to control access to individual records.
+
+## Start Graftcode Gateway
+
+1. Download the native Gateway 1.5.1 for your OS. Extract the Windows ZIP or install the Linux package. Put `gg` on `PATH` or set `FLOWTASK_GRAFT_GATEWAY_BIN` to its absolute path. [Official Gateway release](https://github.com/grft-dev/graftcode-gateway/releases/tag/v1.5.1)
+2. Open the hackathon project in Graftcode Portal and copy the complete project key into `GC_PROJECT_KEY` in `backend/node-api/.env`. Keep publication credentials in the local environment or deployment secret store. [Portal project key guide](https://docs.graftcode.com/how-to-guides/use-a-portal-project-key)
+3. Set `FLOWTASK_GRAFT_SECRET` in the same file to the output of the command below. The native launcher passes the secret, project key, Supabase URL and anon key to the receiver process. On separate hosts, configure the same receiver secret on both services.
+4. Build and start the receiver in its own terminal. Verify the startup ports in Gateway output. Defaults are `http://127.0.0.1:8088/mcp` for MCP and `http://127.0.0.1:8089/GV` for Vision.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+npm run build:graftcode --workspace backend/node-api
+npm run gateway --workspace backend/node-api
+```
+
+Use an isolated local network for the demo. For a remote Gateway, use HTTPS between the Node API and Gateway and set the runtime MCP and Vision URLs explicitly.
 
 ## Run locally
 
@@ -80,7 +134,7 @@ From the repository root, start the web client, Node API, and Python ML API toge
 npm run dev
 ```
 
-The web app opens at `http://localhost:5173`. The Node API listens on port 4000 and the ML API on port 8000. The web client uses the Node API for login, registration, tasks, meetings, and Jerry. Jerry and meeting transcript analysis require the ML API and its configured provider credentials. Set up the local environment files described above before using authenticated features. These commands do not apply database migrations; the Supabase schema must already be initialized.
+The web app opens at `http://localhost:5173`. The Node API listens on port 4000 and the ML API on port 8000. Start Gateway separately for web Jerry. Web Jerry uses the Gemini key in the Node API environment. Transcript analysis and the legacy mobile assistant use the Python API's Gemini configuration. Apply the database migrations before signing in.
 
 Or run them separately:
 
@@ -98,11 +152,13 @@ The default local ports are 5173 (web), 4000 (Node API), and 8000 (ML API). The 
 
 Open **Organization workspaces** from the personal app. Create an organization, invite members, and open the workspace from the picker. On Expo, go to **More → Organization workspaces**. An email invitation link opens the web sign-in flow. The signed-in account must have a verified email matching the invitation.
 
+On the web, workspace admins can open **Members → Add directly** to add an existing FlowTask account by its verified email. Choose **Member** or **Manager** and select **Add member**. The account gains access immediately, and this option sends no email. If the person needs to create an account first, use **Invite** or have them sign up and confirm their email.
+
 The workspace reuses FlowTask's Supabase Auth, `tasks`, and `notifications` tables, authenticated Node API client, and Gemini service. Organization meetings use their own visibility rules and storage, so the existing personal meeting assistant keeps its current workflow. Assignments are written to the existing task table under the assignee's account and appear in Today and Calendar. Workspace stage changes update the same records.
 
 ### Setup
 
-1. Apply [migration 012](backend/node-api/migrations/012_organization_workspace.sql) to your configured Supabase database after its base schema and migration 011. Apply it before starting this version of the API.
+1. Apply migrations 012 through 016 as described above before starting the API.
 2. Set `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `SUPABASE_ANON_KEY` in `backend/node-api/.env`. Organization routes use the signed-in user's JWT and require the anon key for RLS. Set `FRONTEND_URL` to the origin for invitation links and `ML_API_URL` if the Python API is on a different host.
 3. Set the same long, random `ORG_AI_SHARED_SECRET` in both server `.env` files. Set `GEMINI_API_KEY` in `backend/ml-api/.env`. Keep these values on the servers. Workspace AI calls send the meeting transcript or a limited set of authorized workspace records to Gemini.
 4. To send invitations by email, configure `EMAIL_PROVIDER` with `resend` or `sendgrid`, its API key, and `EMAIL_FROM`. Copyable links and the verified account's invitation inbox work with email delivery disabled.
@@ -110,9 +166,21 @@ The workspace reuses FlowTask's Supabase Auth, `tasks`, and `notifications` tabl
 
 ### Meeting and assignment workflow
 
+On the web, managers and admins can use **Meetings → Meeting history** to edit a meeting's name, date and time, and transcript, or delete a meeting after confirmation. Meetings with approved tasks can still be renamed or rescheduled. Their transcript and meeting record are retained for the linked tasks.
+
 Managers and admins can create meetings and set project, agenda, status, participants, and visibility on the web. Save pasted notes or upload a text transcript. Supported audio is sent to the existing transcription service and only its returned text is saved. Run Jerry, then expand each draft to review the quoted evidence, edit the assignment, and approve it. Unknown assignees and unclear deadlines stay open for review. After the first approval, the source and analysis are locked to keep task references stable and prevent duplicate assignments on retried approval.
 
 Organization alerts appear in the existing in-app notifications. Deadline and upcoming-meeting alerts are generated when notifications are fetched. Workspace-specific background push delivery and a retained audio archive are outside the current implementation. Expo supports workspace switching, invitations, meeting creation with pasted notes, analysis, editable approval, task status, and Jerry questions. Use the web workspace for file uploads, project and role management, follow-ups, Kanban, and insights.
+
+Open **Ask Jerry** from a workspace to carry its scope into the agent. Useful prompts include the following.
+
+- **Project manager** — “Analyze the Launch project, identify blockers, and propose how to redistribute work.”
+- **Meeting to execution** — “Turn the latest team meeting into assigned tasks. Skip action items already converted.”
+- **Daily standup** — “Give me today's standup for Launch. Include completions, blockers, and upcoming deadlines.”
+- **Deadline crisis** — “The Launch deadline has moved to tomorrow. Identify the remaining high-priority work and propose changes.”
+- **Personal planning** — “Plan my day from 9 a.m. to noon using my task deadlines. Suggest 30-minute blocks.”
+
+Review every proposed change before pressing **Approve and execute**. Open Tasks or Calendar to see persisted changes. Use **More → Graftcode Control Center** to inspect actual discovery, the latest call sequence, outcomes, and latency.
 
 ### Verification
 
@@ -127,7 +195,7 @@ cd backend/ml-api
 python -m pytest tests/test_workspace_ai.py -q
 ```
 
-Run `npx tsc --noEmit` from `mobile-app` for the Expo typecheck. [The SQL regression test](backend/node-api/tests/workspace.sql) runs against a disposable PostgreSQL database with the FlowTask schema, Supabase Auth roles, and migration 012. It checks role isolation, invitation acceptance, meeting visibility, repeat approval, notification deduplication, and planner synchronization.
+Run `npx tsc --noEmit` from `mobile-app` for the Expo typecheck. [The SQL regression test](backend/node-api/tests/workspace.sql) runs against a disposable PostgreSQL database with the FlowTask schema, Supabase Auth roles, and the workspace migrations above. It checks role isolation, direct member addition, invitation acceptance, meeting visibility, meeting edits and deletion, repeat approval, notification deduplication, and planner synchronization.
 
 ## Android development
 
@@ -148,6 +216,10 @@ Run non-mutating checks from the repository root:
 npm run lint:frontend
 npm run lint:api
 npm run typecheck
+npm run build:graftcode --workspace backend/node-api
+npm run build:api
+npm run build:frontend
+npm run verify:graftcode --workspace backend/node-api
 ```
 
 The root typecheck covers `shared/`, the frontend, and Node API. Check mobile TypeScript separately from `mobile-app/` with `npx tsc --noEmit`; Python tests are under `backend/ml-api/tests` and can be run with `python -m pytest backend/ml-api/tests -q` after installing the ML API requirements. Avoid production builds when the corresponding `dist/` directory contains files you need to preserve.
@@ -157,6 +229,28 @@ The root typecheck covers `shared/`, the frontend, and Node API. Check mobile Ty
 - Try Jerry task creation and task status questions.
 - Process a meeting transcript and convert action items into tasks.
 - Restart the app and confirm that the session and tasks persist.
+
+See [test results and remaining verification](GRAFTCODE_INTEGRATION.md#verification) for the observed Gateway evidence. The offline contract check runs without a Portal key or live Supabase, so it verifies discovery and receiver credential rejection. Live approval and persistence verification require the configured keys and a demo account.
+
+## Security and deployment limits
+
+The Node API verifies the web session before planning. It issues a short-lived, encrypted credential scoped to the authenticated user, workspace, operation, and exact arguments. Each receiver verifies that credential, independently checks Supabase Auth, and uses the anon client with the user's JWT so RLS applies. The Gemini request omits credentials. The agent excludes participant-only meetings and their linked tasks, and meeting tools omit raw transcripts and quoted evidence. The Control Center records argument names and outcome codes in place of values and payloads.
+
+Proposals and telemetry live in the API process. Restarting the API clears pending approvals. A meeting action item is keyed by meeting and analysis item ID. Generic task creation retains its task ID on retry. Multi-action proposals can partially succeed, and confirmed operations appear in the receipt.
+
+Enable the generated Graft in Workspace Projects to load progress directly through Hypertube. The Node API issues a credential for that single read after sign-in. PlanningService can use the same generated package to obtain workload from an independent WorkspaceService Gateway or load the same receiver in memory. Other application views use their existing APIs. Follow the [generated Graft setup and verification steps](GRAFTCODE_INTEGRATION.md#generated-grafts).
+
+## Submission checklist
+
+- [x] FlowTask source, setup instructions, integration notes, and two-minute demo script
+- [x] Official Gateway launch, dynamic discovery, receiver authorization, and disconnect/reconnect checks
+- [x] Local Supabase writes, retry deduplication, and assignment notification
+- [x] Generated npm Graft installation and a verified receiver-to-receiver call
+- [ ] Configure the hackathon Portal project key and verify publication in Vision
+- [ ] Rehearse live Gemini tool calls and a user-approved write in a demo workspace
+- [ ] Rehearse the persisted-task and notification walkthrough with the submission workspace
+- [ ] Confirm public GitHub visibility and that secret-bearing files are excluded
+- [ ] Post the showcase with **#BuildWithGraftCode**
 
 ## Docker status
 

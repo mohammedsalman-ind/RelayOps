@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ApprovedTask, Member, Project, Stage, TaskUpdate, WorkspaceSnapshot, WorkspaceTask } from '../../../../../shared/types/workspace';
 import { workspaceRequest } from '../../../api/workspaces';
 import { Empty, Feedback } from './WorkspaceFeedback';
 import { dateLabel, jsonForm, localInput, memberName, metricCounts, overdue, taskForm, toIso, useAction, type WorkspaceProps } from './workspaceState';
+import { hasWorkspaceGraft, projectProgressThroughGraft } from '../../../api/workspace-graft';
 
 const stages: Record<Stage, string> = {
   todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', done: 'Completed',
@@ -144,6 +145,27 @@ function TaskDetail({ task, data, refresh, close }: WorkspaceProps & { task: Wor
   </section>;
 }
 
+function GraftProjectProgress({ workspaceId, projectId, tasks }: { workspaceId: string; projectId: string; tasks: WorkspaceTask[] }) {
+  const [progress, setProgress] = useState<Awaited<ReturnType<typeof projectProgressThroughGraft>>>();
+  const requested = useRef(false);
+  const action = useAction();
+  const run = action.run;
+  const load = useCallback(() => void run(async () => {
+    setProgress(undefined);
+    setProgress(await projectProgressThroughGraft(workspaceId, projectId));
+  }), [run, workspaceId, projectId]);
+  useEffect(() => { if (requested.current) load(); }, [tasks, load]);
+  return <>
+    <button disabled={action.busy} onClick={() => { requested.current = true; load(); }}>Load progress via Graftcode</button>
+    <Feedback {...action} />
+    {progress && <>
+      <Progress label={`${progress.completed} of ${progress.total} visible tasks complete`}
+        counts={{ complete: progress.completed, total: progress.total, overdue: progress.overdue }} />
+      <p>{progress.blocked} blocked · {progress.overdue} overdue{progress.visibility === 'own_tasks' ? ' · Your tasks' : ''}</p>
+    </>}
+  </>;
+}
+
 export function ProjectsPanel({ data, refresh }: WorkspaceProps) {
   const [editing, setEditing] = useState<Project>();
   const action = useAction();
@@ -152,7 +174,9 @@ export function ProjectsPanel({ data, refresh }: WorkspaceProps) {
     <div className="ws-grid">{data.projects.map((project) => {
       const counts = metricCounts(data.tasks.filter((task) => task.organization_project_id === project.id));
       return <section className="ws-card" key={project.id}><div className="ws-row"><h2>{project.name}</h2><span className="ws-tag">{project.status}</span></div>
-        <p>{project.description}</p><Progress label={`${counts.complete} of ${counts.total} tasks complete`} counts={counts} />
+        <p>{project.description}</p>{hasWorkspaceGraft
+          ? <GraftProjectProgress workspaceId={data.organization.id} projectId={project.id} tasks={data.tasks} />
+          : <Progress label={`${counts.complete} of ${counts.total} tasks complete`} counts={counts} />}
         {canManage && <button onClick={() => setEditing(project)}>Edit project</button>}
       </section>;
     })}</div>

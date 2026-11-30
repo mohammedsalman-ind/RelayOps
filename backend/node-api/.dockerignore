@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.npmrc
+node_modules
+dist
+graftcode-services/dist
+*.pem
+*.key

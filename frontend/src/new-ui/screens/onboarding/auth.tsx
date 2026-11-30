@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeIn } from '@/components/ui/web-motion';
 import { useAuthStore } from '../../../store/authStore';
+import { workspaceChooserPath } from '../workspaces/WorkspaceEntry';
 
 import { AppText } from '@/components/ui/app-text';
 import { Divider } from '@/components/ui/divider';
@@ -14,7 +15,7 @@ import { radii, screenPadding, shadows, spacing } from '@/theme/theme';
  * Auth — polished Create Account / Log In. Segmented mode switch, social
  * first (Google / Apple), email fallback. Visual only; no backend.
  */
-export default function Auth({ initialMode = 'create', successHref = '/today' }: { initialMode?: 'create' | 'login'; successHref?: string }) {
+export default function Auth({ initialMode = 'create', successHref = workspaceChooserPath }: { initialMode?: 'create' | 'login'; successHref?: string }) {
   const router = useRouter();
   const { login, register, isLoading, error, clearError } = useAuthStore();
   const [mode, setMode] = useState<'create' | 'login'>(initialMode);

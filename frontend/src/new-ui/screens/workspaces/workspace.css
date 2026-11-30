@@ -39,6 +39,7 @@
 .ws-content p { margin-block: .55rem; overflow-wrap: anywhere; }
 .ws-page-head, .ws-row, .ws-inline { display: flex; justify-content: space-between; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .ws-page-head { margin-bottom: 1.2rem; }
+.ws-page-actions { display: flex; align-items: center; gap: .65rem; margin-inline-start: auto; }
 .ws-page-head p { color: var(--ws-muted); font-weight: 650; }
 .ws-page-head h1, .ws-row h2 { margin-bottom: 0; }
 .ws-inline { justify-content: flex-start; }
@@ -60,6 +61,11 @@
 .ws-list { display: grid; list-style: none; padding: 0; margin: .55rem 0 0; }
 .ws-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: .65rem; padding: .7rem 0; border-bottom: 1px solid var(--ws-border); overflow-wrap: anywhere; }
 .ws-list li:last-child { border-bottom: 0; }
+.ws-meeting-list li { flex-wrap: wrap; align-items: center; }
+.ws-meeting-actions { margin-inline-start: auto; }
+.ws-shell .ws-meeting-action { padding: .4rem .65rem; border: 1px solid var(--ws-border); border-radius: .65rem; background: var(--ws-surface); color: var(--ws-accent); text-decoration: none; }
+.ws-shell .ws-meeting-action:hover { background: var(--ws-soft); }
+.ws-shell .ws-meeting-delete { color: #982e4c; }
 .ws-list time, .ws-empty, .ws-form small { color: var(--ws-muted); }
 .ws-form, .ws-form label, .ws-fields label { display: grid; gap: .4rem; }
 .ws-form { gap: .8rem; margin-block: .85rem; }

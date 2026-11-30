@@ -12,6 +12,7 @@ router.use(authMiddleware);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
 const uuid = z.string().uuid();
 const role = z.enum(['admin', 'manager', 'member']);
+const newMember = z.object({ email: z.string().trim().email().max(254), role: z.enum(['member', 'manager']) });
 const stage = z.enum(['todo', 'in_progress', 'blocked', 'in_review', 'done']);
 const title = (max: number) => z.string().trim().min(1).max(max);
 const datetime = z.string().datetime({ offset: true });
@@ -30,6 +31,12 @@ const meetingInput = z.object({
   project_id: uuid.nullable().default(null), participants: z.array(uuid).max(150).default([]),
   visibility: z.enum(['team', 'participants']).default('team'),
   status: z.enum(['scheduled', 'completed', 'cancelled']).default('scheduled'),
+});
+const meetingEdit = meetingInput.pick({ title: true, starts_at: true }).extend({
+  transcript: z.string().max(80_000).optional(),
+  analysis_version: uuid.nullable().optional(),
+}).strict().refine((input) => input.transcript === undefined || input.analysis_version !== undefined, {
+  path: ['analysis_version'], message: 'Reload the meeting before editing its transcript.',
 });
 const reviewedTask = z.object({
   id: uuid, title: title(255), description: z.string().max(3000).default(''), user_id: uuid,
@@ -170,7 +177,7 @@ router.put('/:org', endpoint(async (req, client) => row(await client.rpc('worksp
 
 router.post('/:org/invitations', endpoint(async (req, client) => {
   const org = organizationId(req);
-  const input = z.object({ email: z.string().trim().email().max(254), role: z.enum(['member', 'manager']), send_email: z.boolean().default(false) }).parse(req.body);
+  const input = newMember.extend({ send_email: z.boolean().default(false) }).parse(req.body);
   const token = randomBytes(32).toString('hex');
   const invite = unwrap(await client.rpc('workspace_invite', {
     workspace: org, recipient: input.email.toLowerCase(), invited_role: input.role, digest: digest(token),
@@ -183,6 +190,18 @@ router.post('/:org/invitations', endpoint(async (req, client) => {
   }
   return { id: invite, link, emailed };
 }, 201));
+
+router.post('/:org/members', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  const input = newMember.parse(req.body);
+  const result = await client.rpc('workspace_add_member_by_email', {
+    workspace: org, recipient: input.email.toLowerCase(), new_role: input.role,
+  });
+  if (result.error?.code === 'P0002') {
+    throw new HttpError(404, 'No verified FlowTask account has that email. Have the person sign up and confirm their email first.');
+  }
+  return { added: unwrap(result) };
+}));
 
 router.patch('/:org/members/:id', endpoint(async (req, client) => unwrap(await client.rpc('workspace_set_role', {
   workspace: organizationId(req), member: itemId(req), new_role: role.parse(req.body.role),
@@ -202,6 +221,13 @@ router.post('/:org/meetings', endpoint(async (req, client) => row(await client.r
 router.put('/:org/meetings/:id', endpoint(async (req, client) => row(await client.rpc('workspace_save_meeting', {
   workspace: organizationId(req), meeting: itemId(req), input: meetingInput.parse(req.body),
 }))));
+router.patch('/:org/meetings/:id', endpoint(async (req, client) => row(await client.rpc('workspace_update_meeting', {
+  workspace: organizationId(req), meeting: itemId(req), input: meetingEdit.parse(req.body),
+}))));
+router.delete('/:org/meetings/:id', endpoint(async (req, client) => {
+  unwrap(await client.rpc('workspace_delete_meeting', { workspace: organizationId(req), meeting: itemId(req) }));
+  return null;
+}));
 
 const authorizeUpload = async (req: Request, res: Response, next: NextFunction) => {
   try {

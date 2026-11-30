@@ -11,6 +11,7 @@ import notificationRoutes from './routes/notifications.js';
 import aiRoutes from './routes/ai.js';
 import assignmentRoutes from './routes/assignments.js';
 import workspaceRoutes from './routes/workspaces.js';
+import agentRoutes from './routes/agent.js';
 
 // Load environment variables
 dotenv.config();
@@ -99,6 +100,7 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/workspaces', workspaceRoutes);
+app.use('/api/agent', agentRoutes);
 
 
 // ---- 404 handler ----

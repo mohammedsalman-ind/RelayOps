@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+**/.npmrc
+**/.mcp.json
+**/.cursor/mcp.json
+**/*.pem
+**/*.key
+.graftcode-local
+.npm-cache
+**/dist

@@ -61,10 +61,11 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const client = createUserClient(req.accessToken!);
     const userId = req.user!.id;
-    const { status, priority, context, goal_id, search, sort_by = 'created_at', sort_order = 'desc', limit = '100', offset = '0' } = req.query as Record<string, string>;
+    const { scope, status, priority, context, goal_id, search, sort_by = 'created_at', sort_order = 'desc', limit = '100', offset = '0' } = req.query as Record<string, string>;
     const safeLimit = Math.min(Math.max(Number.parseInt(limit, 10) || 100, 1), 200);
     const safeOffset = Math.max(Number.parseInt(offset, 10) || 0, 0);
     let query = client.from('tasks').select('*', { count: 'exact' }).eq('user_id', userId);
+    if (scope === 'personal') query = query.is('organization_id', null);
     if (status) query = query.eq('status', status);
     if (priority) query = query.eq('priority', priority);
     if (context) query = query.eq('context', context);
@@ -91,7 +92,9 @@ router.get('/', async (req: Request, res: Response) => {
 router.get('/:id', async (req: Request, res: Response) => {
   try {
     const client = createUserClient(req.accessToken!);
-    const { data, error } = await client.from('tasks').select('*').eq('id', req.params.id).eq('user_id', req.user!.id).single();
+    let query = client.from('tasks').select('*').eq('id', req.params.id).eq('user_id', req.user!.id);
+    if (req.query.scope === 'personal') query = query.is('organization_id', null);
+    const { data, error } = await query.single();
     if (error || !data) { res.status(404).json({ data: null, error: 'Task not found', status: 404 }); return; }
     res.status(200).json({ data: { task: data }, error: null, status: 200 });
   } catch (err) {
@@ -142,7 +145,9 @@ router.put('/:id', validate(updateTaskSchema), async (req: Request, res: Respons
 router.patch('/:id/status', validate(patchStatusSchema), async (req: Request, res: Response) => {
   try {
     const client = createUserClient(req.accessToken!);
-    const { data: task } = await client.from('tasks').select('organization_id').eq('id', req.params.id).eq('user_id', req.user!.id).single();
+    let query = client.from('tasks').select('organization_id').eq('id', req.params.id).eq('user_id', req.user!.id);
+    if (req.query.scope === 'personal') query = query.is('organization_id', null);
+    const { data: task } = await query.single();
     if (!task) { res.status(404).json({ data: null, error: 'Task not found', status: 404 }); return; }
     const { data, error } = task.organization_id
       ? await client.rpc('workspace_update_task', { workspace: task.organization_id, task: req.params.id, changes: { stage: req.body.status } })

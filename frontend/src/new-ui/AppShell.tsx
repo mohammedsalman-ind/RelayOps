@@ -1,5 +1,5 @@
 import { Ionicons } from '@/components/ui/web-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Modal, Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { AppText } from '@/components/ui/app-text';
@@ -8,6 +8,8 @@ import { radii, shadows } from '@/theme/theme';
 import { addTask } from '@/lib/store';
 import type { TaskType } from '@/lib/store';
 import { useAuthStore } from '../store/authStore';
+import { useTaskStore } from '../store/taskStore';
+import { WorkspaceSwitcher } from './screens/workspaces/WorkspaceEntry';
 
 const LINKS: { path: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { path: '/today', label: 'Today', icon: 'sunny-outline' },
@@ -28,14 +30,21 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
+  const fetchTasks = useTaskStore((state) => state.fetchTasks);
   const { width } = useWindowDimensions();
   const compact = width < 760;
+  const narrow = width <= 390;
+  const organizationJerry = location.pathname === '/jerry' && Boolean(new URLSearchParams(location.search).get('workspace'));
   const [createOpen, setCreateOpen] = useState(false);
   const [taskType, setTaskType] = useState<TaskType>('task');
   const [title, setTitle] = useState('');
   const [context, setContext] = useState<'work' | 'personal' | 'health' | 'study'>('personal');
   const [dueDate, setDueDate] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!organizationJerry && user?.id) void fetchTasks({ limit: 200 });
+  }, [fetchTasks, organizationJerry, user?.id]);
 
   const create = async () => {
     if (!title.trim() || saving) return;
@@ -79,10 +88,6 @@ export function AppShell() {
             })}
           </View>
           <View style={styles.sidebarBottom}>
-            <Pressable accessibilityRole="link" onPress={() => navigate('/workspaces')} style={styles.navItem}>
-              <Ionicons name="people-outline" size={19} color={colors.accentDeep} />
-              <AppText variant="subtitle" style={styles.navText}>Organization workspaces</AppText>
-            </Pressable>
             <View style={styles.userChip}>
               <View style={styles.avatar}><AppText variant="caption" style={styles.avatarText}>{(user?.name || user?.email || 'F').slice(0, 1).toUpperCase()}</AppText></View>
               <View style={styles.userText}>
@@ -98,24 +103,28 @@ export function AppShell() {
       )}
 
       <View style={styles.main}>
-        {compact && (
-          <View style={styles.mobileHeader}>
-            <View style={styles.brandMark}><Ionicons name="flash" size={17} color={colors.derived.onAccent} /></View>
-            <AppText variant="heading" style={styles.brandName}>FlowTask</AppText>
-            <Pressable accessibilityRole="link" accessibilityLabel="Organization workspaces" onPress={() => navigate('/workspaces')}>
-              <Ionicons name="people-outline" size={21} color={colors.accentDeep} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Sign out" style={styles.mobileLogout} onPress={() => void logout()}>
-              <Ionicons name="log-out-outline" size={19} color={colors.textSecondary} />
-            </Pressable>
+        <View style={[styles.workspaceHeader, narrow && styles.workspaceHeaderNarrow]}>
+          <View style={styles.workspaceHeaderGroup}>
+            {compact ? <>
+              <View style={styles.brandMark}><Ionicons name="flash" size={17} color={colors.derived.onAccent} /></View>
+              <AppText variant={narrow ? 'subtitle' : 'heading'} style={styles.brandName}>FlowTask</AppText>
+            </> : <AppText variant="subtitle" style={styles.navText}>
+              {organizationJerry ? 'Organization workspace' : 'Personal workspace'}
+            </AppText>}
           </View>
-        )}
+          <View style={styles.workspaceHeaderGroup}>
+            <WorkspaceSwitcher />
+            {compact && <Pressable accessibilityRole="button" accessibilityLabel="Sign out" style={styles.mobileLogout} onPress={() => void logout()}>
+              <Ionicons name="log-out-outline" size={19} color={colors.textSecondary} />
+            </Pressable>}
+          </View>
+        </View>
         <View style={styles.page}><Outlet /></View>
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Create a task" onPress={() => setCreateOpen(true)} style={[styles.fab, compact && styles.fabCompact]}>
+      {!organizationJerry && <Pressable accessibilityRole="button" accessibilityLabel="Create a task" onPress={() => setCreateOpen(true)} style={[styles.fab, compact && styles.fabCompact]}>
         <Ionicons name="add" size={24} color={colors.derived.onAccent} />
-      </Pressable>
+      </Pressable>}
 
       {compact && (
         <View style={styles.bottomNav}>
@@ -129,7 +138,7 @@ export function AppShell() {
         </View>
       )}
 
-      <Modal transparent visible={createOpen} animationType="fade" onRequestClose={() => setCreateOpen(false)}>
+      <Modal transparent visible={!organizationJerry && createOpen} animationType="fade" onRequestClose={() => setCreateOpen(false)}>
         <View style={styles.modalScrim}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setCreateOpen(false)} accessibilityLabel="Close create dialog" />
           <View style={styles.modal}>
@@ -174,8 +183,10 @@ const styles = StyleSheet.create({
   userEmail: { color: colors.textSecondary },
   main: { flex: 1, minWidth: 0, minHeight: 0 },
   page: { flex: 1, minHeight: 0, maxWidth: 1200, width: '100%', alignSelf: 'center' },
-  mobileHeader: { height: 58, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  mobileLogout: { marginLeft: 'auto', padding: 8 },
+  workspaceHeader: { minHeight: 58, paddingHorizontal: 18, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
+  workspaceHeaderNarrow: { paddingHorizontal: 12, gap: 5 },
+  workspaceHeaderGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mobileLogout: { minWidth: 32, minHeight: 40, alignItems: 'center', justifyContent: 'center' },
   bottomNav: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 70, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', zIndex: 2 },
   bottomItem: { minWidth: 54, alignItems: 'center', gap: 3 },
   bottomLabel: { color: colors.textSecondary, fontSize: 9 },

@@ -66,12 +66,25 @@ def authorize(secret: str) -> None:
         raise HTTPException(403, "Workspace AI requires server authorization")
 
 
+def gemini_schema(value):
+    # Keep length limits in Pydantic without expanding Gemini's decoding constraints.
+    if isinstance(value, dict):
+        return {
+            key: gemini_schema(child) for key, child in value.items()
+            if key not in ("minLength", "maxLength", "maxItems")
+        }
+    if isinstance(value, list):
+        return [gemini_schema(child) for child in value]
+    return value
+
+
 def generate(schema, prompt: str, records: dict):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise HTTPException(503, "Gemini is not configured")
     service = genai.Client(api_key=key, http_options={"timeout": 30_000})
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    output_schema = gemini_schema(schema.model_json_schema())
     try:
         for attempt in range(2):
             try:
@@ -81,7 +94,7 @@ def generate(schema, prompt: str, records: dict):
                     config=genai.types.GenerateContentConfig(
                         system_instruction=prompt,
                         response_mime_type="application/json",
-                        response_schema=schema,
+                        response_json_schema=output_schema,
                     ),
                 )
                 return schema.model_validate_json(response.text or "")

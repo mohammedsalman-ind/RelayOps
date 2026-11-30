@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from workspace_ai import Analysis, MeetingSource, authorize, deadline_date, grounded_analysis
+from workspace_ai import Analysis, MeetingSource, authorize, deadline_date, gemini_schema, grounded_analysis
 
 
 def test_deadlines_use_the_meeting_date_and_leave_uncertain_text_unresolved():
@@ -43,3 +43,15 @@ def test_workspace_ai_rejects_missing_auth_and_invalid_model_data(monkeypatch):
     authorize("server-only-test-secret")
     with pytest.raises(ValidationError):
         Analysis.model_validate({"overview": "Incomplete model response"})
+
+
+def test_gemini_response_schema_uses_pydantic_for_length_limits():
+    schema = gemini_schema(Analysis.model_json_schema())
+    assert schema["additionalProperties"] is False
+    items = schema["properties"]["action_items"]
+    assert "maxItems" not in items
+    assert items["items"]["$ref"] == "#/$defs/Draft"
+    title = schema["$defs"]["Draft"]["properties"]["title"]
+    assert title["type"] == "string"
+    assert "minLength" not in title and "maxLength" not in title
+    assert Analysis.model_json_schema()["$defs"]["Draft"]["properties"]["title"]["maxLength"] == 255
