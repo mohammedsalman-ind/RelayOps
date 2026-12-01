@@ -124,13 +124,13 @@ export function getApiErrorMessage(error: unknown, fallback = 'Something went wr
       }
       if (Platform.OS === 'android') {
         return (
-          'Cannot connect to FlowTask server. Make sure:\n' +
+          'Cannot connect to the RelayOps server. Make sure:\n' +
           '1. The Node API is running (npm run dev in backend/node-api)\n' +
           '2. ADB reverse is set up: adb reverse tcp:4000 tcp:4000\n' +
           '   — OR set EXPO_PUBLIC_API_BASE_URL to your machine\'s LAN IP —'
         );
       }
-      return 'Cannot reach FlowTask right now. Check your connection and that the API is running.';
+      return 'Cannot reach RelayOps right now. Check your connection and that the API is running.';
     }
 
     if (error.response.status === 400) return 'Invalid request. Please check your input and try again.';

@@ -1,4 +1,4 @@
-# FlowTask Final Setup
+# RelayOps Final Setup
 
 This package intentionally excludes `node_modules`, Expo/Gradle caches, build output, `.env` files, and other generated files. Install dependencies locally before running it.
 

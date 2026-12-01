@@ -68,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const unlock = useCallback(async () => {
     try {
-      const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock FlowTask' });
+      const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Unlock RelayOps' });
       if (result.success) setLocked(false);
       return result.success;
     } catch { return false; }

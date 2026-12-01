@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { dateWindow } from './analytics.js';
-import { invoke, result, type Context } from './database.js';
+import { invoke, ReceiverError, result, uuid, workspace, type Context } from './database.js';
 import { taskRows } from './tasks.js';
 import { workload } from './workspaces.js';
 import { generatedWorkload } from './generated-workload.js';
@@ -36,6 +36,22 @@ function slots({ from, to, milestones }: Awaited<ReturnType<typeof schedule>>, m
 const slotCaveat = 'Candidate blocks exclude recorded deadline and meeting-start markers; event durations and external calendars are unavailable.';
 
 export class PlanningService {
+  /** Match grounded meeting action items to live member workload and deadline risks. Returns recommendations only. */
+  static getMeetingExecutionPlan(credential: string, meetingId: string): Promise<string> {
+    return invoke('getMeetingExecutionPlan', credential, { meetingId }, false, async (context) => {
+      const meeting = result(await context.db.from('organization_meetings')
+        .select('id,items:analysis->action_items').eq('organization_id', workspace(context))
+        .eq('visibility', 'team').eq('id', uuid.parse(meetingId)).single());
+      if (!meeting) throw new ReceiverError('NOT_FOUND');
+      const items = z.array(z.object({ id: uuid, title: z.string(), assignee_id: uuid.nullable(),
+        suggested_due_day: z.string().nullable() })).max(40).parse(meeting.items ?? []);
+      const members = await workload(context, '');
+      const membersById = new Map(members.map((member) => [member.user_id, member]));
+      return items.map((item) => ({ ...item, open: item.assignee_id ? membersById.get(item.assignee_id)?.open ?? null : null,
+        overdue: item.assignee_id ? membersById.get(item.assignee_id)?.overdue ?? null : null }));
+    });
+  }
+
   /** Find overlaps where the signed-in user has multiple task deadlines or workspace meeting starts at the same instant. */
   static detectScheduleConflicts(credential: string, projectId: string, start: string, end: string): Promise<string> {
     return invoke('detectScheduleConflicts', credential, { projectId, start, end }, false, async (context) => {

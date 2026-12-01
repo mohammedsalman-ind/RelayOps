@@ -102,7 +102,7 @@ export default function GraftcodeCenter() {
             </li>;
           })}</ul>
         </details>)}
-        {!status?.methods.length && <p className="flow-agent-muted">No FlowTask receiver methods discovered.</p>}
+        {!status?.methods.length && <p className="flow-agent-muted">No RelayOps receiver methods discovered.</p>}
       </section>
       <section className="flow-agent-card"><h2>Live MCP execution timeline</h2>
         <AgentTimeline events={[...(status?.timeline ?? [])].reverse()} detail />

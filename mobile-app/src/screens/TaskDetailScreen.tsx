@@ -133,7 +133,7 @@ export default function TaskDetailScreen({ navigation, route }: any) {
       const result = await assignTask({ taskId: task.id, recipientEmail: email });
       let detailMsg = result.message;
       if (!result.recipient_is_user) {
-        detailMsg += '\n\nThey will need to create a FlowTask account to see this task.';
+        detailMsg += '\n\nThey will need to create a RelayOps account to see this task.';
       }
       Alert.alert('Task assigned', detailMsg);
       setAssignEmail('');

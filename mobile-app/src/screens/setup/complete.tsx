@@ -56,7 +56,7 @@ export default function Ready({ onFinish, onBack, saving, error }: {
         </AnimatedRing>
         <Animated.View entering={FadeIn.duration(400).delay(900)}>
           <AppText variant="bodySecondary" style={styles.sub}>
-            Save your preferences to make FlowTask yours.
+            Save your preferences to make RelayOps yours.
           </AppText>
         </Animated.View>
       </Animated.View>
@@ -69,7 +69,7 @@ export default function Ready({ onFinish, onBack, saving, error }: {
           disabled={saving}
           style={({ pressed }) => [styles.cta, pressed || saving ? styles.pressed : null]}>
           <AppText variant="button" style={styles.ctaLabel}>
-            {saving ? 'Saving…' : 'Save and open FlowTask'}
+            {saving ? 'Saving…' : 'Save and open RelayOps'}
           </AppText>
           <Ionicons name="arrow-forward" size={18} color={colors.derived.onAccent} />
         </Pressable>

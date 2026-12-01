@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FlowTask",
+    "name": "RelayOps",
     "slug": "flowtask",
     "scheme": "flowtask",
     "version": "1.0.0",
@@ -37,8 +37,8 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow FlowTask to use your microphone.",
-          "speechRecognitionPermission": "Allow FlowTask to understand your voice.",
+          "microphonePermission": "Allow RelayOps to use your microphone.",
+          "speechRecognitionPermission": "Allow RelayOps to understand your voice.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
             "com.google.android.tts"

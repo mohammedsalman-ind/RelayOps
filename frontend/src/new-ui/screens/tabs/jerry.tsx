@@ -164,7 +164,7 @@ export default function Jerry() {
         {scopeError && <p className="flow-agent-muted" role="status">{scopeError}</p>}
         {!turns.length && <div className="flow-agent-empty">
           <h2>What should Jerry work on?</h2>
-          <p>Jerry reads live FlowTask records and asks for approval before making changes.</p>
+          <p>Jerry reads live RelayOps records and asks for approval before making changes.</p>
         </div>}
         {turns.map((turn, index) => <article className="flow-agent-turn" key={index}>
           <p className="flow-agent-user-message">{turn.prompt}</p>

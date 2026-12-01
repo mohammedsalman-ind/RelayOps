@@ -39,7 +39,7 @@ export function configuredUrl(name = 'FLOWTASK_GRAFT_MCP_URL') {
 export async function connectGateway() {
   const url = configuredUrl();
   if (!url) throw new AgentError('GATEWAY_NOT_CONFIGURED', 'The Graftcode MCP endpoint is missing or invalid.');
-  const client = new Client({ name: 'FlowTask-Jerry', version: '1.0.0' });
+  const client = new Client({ name: 'RelayOps-Jerry', version: '1.0.0' });
   const transport = new StreamableHTTPClientTransport(url, { requestInit: { redirect: 'error' } });
   try { await client.connect(transport, { timeout: 6000 }); }
   catch {
@@ -116,7 +116,7 @@ export async function call(client: Client, actor: Actor, runId: string, tool: To
     try { credential = issueCredential(actor, operation, args, mutationId); }
     catch {
       status = 'CREDENTIALS_NOT_CONFIGURED';
-      throw new AgentError(status, 'The FlowTask receiver credential secret is missing or invalid.');
+      throw new AgentError(status, 'The RelayOps receiver credential secret is missing or invalid.');
     }
     dispatched = true;
     const response = await client.callTool({ name: tool.tool, arguments: { ...args, credential } }, undefined, callOptions);

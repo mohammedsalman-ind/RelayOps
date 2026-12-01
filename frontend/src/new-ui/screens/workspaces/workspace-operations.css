@@ -1,0 +1,16 @@
+.ws-operation-properties {
+  padding-block: .7rem;
+  margin-block: 1rem;
+  border-block: 1px solid var(--ws-border);
+}
+
+.ws-operation-properties dt {
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--ws-muted);
+}
+
+.ws-operation-properties dd {
+  margin: .25rem 0 0;
+  overflow-wrap: anywhere;
+}

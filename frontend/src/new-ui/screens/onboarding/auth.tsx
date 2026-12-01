@@ -1,211 +1,75 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, FadeIn } from '@/components/ui/web-motion';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Workflow } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
-import { workspaceChooserPath } from '../workspaces/WorkspaceEntry';
+import { RelayOpsBrand } from './welcome';
+import './onboarding.css';
 
-import { AppText } from '@/components/ui/app-text';
-import { Divider } from '@/components/ui/divider';
-import { Field } from '@/components/ui/field';
-import { colors } from '@/theme/colors';
-import { radii, screenPadding, shadows, spacing } from '@/theme/theme';
+export const organizationHomePath = '/workspaces';
 
-/**
- * Auth — polished Create Account / Log In. Segmented mode switch, social
- * first (Google / Apple), email fallback. Visual only; no backend.
- */
-export default function Auth({ initialMode = 'create', successHref = workspaceChooserPath }: { initialMode?: 'create' | 'login'; successHref?: string }) {
-  const router = useRouter();
+export default function Auth({ initialMode = 'create', successHref = organizationHomePath }: {
+  initialMode?: 'create' | 'login'; successHref?: string;
+}) {
+  const navigate = useNavigate();
   const { login, register, isLoading, error, clearError } = useAuthStore();
-  const [mode, setMode] = useState<'create' | 'login'>(initialMode);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState(initialMode);
   const [notice, setNotice] = useState('');
+  const isCreate = mode === 'create';
+  const isInvitation = successHref.startsWith('/join/');
 
   useEffect(() => setMode(initialMode), [initialMode]);
 
-  const isCreate = mode === 'create';
-  const valid = isCreate
-    ? name.trim().length > 0 && email.includes('@') && password.length >= 6
-    : email.includes('@') && password.length >= 6;
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isLoading) return;
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email')).trim();
+    const password = String(form.get('password'));
+    const name = String(form.get('name') ?? '').trim();
+    if (isCreate && !name) return;
 
-  const submit = async () => {
-    if (!valid || isLoading) return;
     clearError();
     setNotice('');
-    const ok = isCreate
-      ? await register(email.trim(), password, name.trim())
-      : await login(email.trim(), password);
+    const ok = isCreate ? await register(email, password, name) : await login(email, password);
     if (!ok) return;
-    const auth = useAuthStore.getState();
-    if (auth.isAuthenticated) {
-      router.replace(successHref);
+    if (useAuthStore.getState().isAuthenticated) {
+      navigate(successHref, { replace: true });
     } else {
       setNotice('Account created. Check your email to confirm it, then log in.');
       setMode('login');
     }
   };
 
-  return (
-    <View style={styles.screen}>
-      <Animated.View entering={FadeInDown.duration(450).springify().damping(16)} style={styles.head}>
-        <AppText variant="micro" style={styles.eyebrow}>
-          Welcome to FlowTask
-        </AppText>
-        <AppText variant="display" style={styles.title}>
-          {isCreate ? 'Create your account' : 'Welcome back'}
-        </AppText>
-        <AppText variant="bodySecondary">
-          {isCreate ? 'Your day, organized around you.' : 'Pick up right where you left off.'}
-        </AppText>
-      </Animated.View>
-
-      {/* Mode switch — quiet segmented control */}
-      <Animated.View entering={FadeIn.duration(350).delay(100)} style={styles.segmentWrap}>
-        <View style={styles.segment}>
-          {(['create', 'login'] as const).map((m) => (
-            <Pressable
-              key={m}
-              accessibilityRole="tab"
-              accessibilityState={mode === m ? { selected: true } : {}}
-              onPress={() => setMode(m)}
-              style={[styles.segmentBtn, mode === m ? styles.segmentOn : null]}>
-              <AppText
-                variant="subtitle"
-                style={mode === m ? styles.segmentLabelOn : styles.segmentLabel}>
-                {m === 'create' ? 'Create Account' : 'Log In'}
-              </AppText>
-            </Pressable>
-          ))}
-        </View>
-      </Animated.View>
-
-      <View style={styles.form}>
-        <Divider label="email and password" />
-
-        {isCreate ? (
-          <Field label="Your name" value={name} onChangeText={setName} placeholder="Ana" />
-        ) : null}
-        <Field
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          placeholder="ana@example.com"
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-        <Field
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          placeholder="••••••••"
-          secureTextEntry
-        />
-      </View>
-
-      <View style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!valid || isLoading}
-          onPress={submit}
-          style={({ pressed }) => [
-            styles.cta,
-            valid ? null : styles.ctaDisabled,
-            pressed && valid ? styles.pressed : null,
-          ]}>
-          <AppText variant="button" style={[styles.ctaLabel, valid ? null : styles.ctaLabelMuted]}>
-            {isLoading ? 'One moment…' : isCreate ? 'Create account' : 'Log in'}
-          </AppText>
-        </Pressable>
-
-        <AppText variant="caption" style={styles.legal}>
-          {error || notice || 'Your account is managed securely by FlowTask.'}
-        </AppText>
-      </View>
-    </View>
-  );
+  return <main className={`relay-auth-page${isInvitation ? ' relay-auth-invitation' : ''}`}>
+    <div className="relay-auth-shell">
+      <section className="relay-auth-main" aria-labelledby="relay-auth-title">
+        <RelayOpsBrand />
+        <h1 id="relay-auth-title">{isCreate ? 'Create your account' : 'Log in to RelayOps'}</h1>
+        <p>{isCreate ? 'Create an organization or join your team by invitation.' : 'Open your organization workspace.'}</p>
+        <form className="relay-auth-form" onSubmit={(event) => void submit(event)}>
+          {isCreate && <label>Your name<input name="name" placeholder="Ana" autoComplete="name" maxLength={100} required /></label>}
+          <label>Email<input name="email" type="email" placeholder="ana@example.com" autoComplete="email" required /></label>
+          <label>Password<input name="password" type="password" minLength={6} autoComplete={isCreate ? 'new-password' : 'current-password'} required /></label>
+          <button className="relay-cta" type="submit" disabled={isLoading}>
+            {isLoading ? 'One moment…' : isCreate ? 'Create account' : 'Log in'}<ArrowRight size={18} aria-hidden="true" />
+          </button>
+          {error && <p className="relay-auth-feedback relay-auth-error" role="alert" data-testid="flowtask-auth-error">{error}</p>}
+          {notice && <p className="relay-auth-feedback" role="status">{notice}</p>}
+        </form>
+        <div className="relay-auth-switch">
+          {isCreate ? 'Already have an account?' : 'New to RelayOps?'}{' '}
+          <button type="button" disabled={isLoading} onClick={() => {
+            clearError();
+            setNotice('');
+            setMode(isCreate ? 'login' : 'create');
+          }}>{isCreate ? 'Log in' : 'Create an account'}</button>
+        </div>
+      </section>
+      {!isInvitation && <aside className="relay-auth-aside">
+        <span className="relay-auth-illustration" aria-hidden="true"><Workflow size={48} strokeWidth={1.4} /></span>
+        <p className="relay-tagline">Turn Conversations into Execution.</p>
+        <h2>Keep the whole team moving from decisions to delivery.</h2>
+      </aside>}
+    </div>
+  </main>;
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: screenPadding,
-    paddingTop: 64,
-  },
-  head: {
-    gap: spacing.sm,
-  },
-  eyebrow: {
-    color: colors.accentDeep,
-  },
-  title: {
-    color: colors.ink,
-  },
-  segmentWrap: {
-    marginTop: spacing.xl,
-  },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 3,
-  },
-  segmentBtn: {
-    flex: 1,
-    alignItems: 'center',
-    borderRadius: radii.pill,
-    paddingVertical: 9,
-  },
-  segmentOn: {
-    backgroundColor: colors.accent,
-  },
-  segmentLabel: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  segmentLabelOn: {
-    color: colors.derived.onAccent,
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  form: {
-    flex: 1,
-    justifyContent: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.lg,
-  },
-  footer: {
-    gap: spacing.lg,
-    paddingBottom: 36,
-  },
-  cta: {
-    alignItems: 'center',
-    backgroundColor: colors.accent,
-    borderRadius: radii.pill,
-    paddingVertical: 16,
-    ...shadows.floating,
-  },
-  ctaDisabled: {
-    backgroundColor: colors.lavenderLight,
-  },
-  ctaLabel: {
-    color: colors.derived.onAccent,
-  },
-  ctaLabelMuted: {
-    color: colors.textSecondary,
-  },
-  legal: {
-    textAlign: 'center',
-    color: colors.textSecondary,
-  },
-  pressed: {
-    opacity: 0.9,
-  },
-});

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { ApprovedTask, Member, Project, Stage, TaskUpdate, WorkspaceSnapshot, WorkspaceTask } from '../../../../../shared/types/workspace';
 import { workspaceRequest } from '../../../api/workspaces';
 import { Empty, Feedback } from './WorkspaceFeedback';
 import { dateLabel, jsonForm, localInput, memberName, metricCounts, overdue, taskForm, toIso, useAction, type WorkspaceProps } from './workspaceState';
 import { hasWorkspaceGraft, projectProgressThroughGraft } from '../../../api/workspace-graft';
+import { useAuthStore } from '../../../store/authStore';
+import { TaskOperationsPanel } from './WorkspaceOperations';
 
 const stages: Record<Stage, string> = {
   todo: 'To do', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', done: 'Completed',
@@ -31,18 +33,29 @@ export function TaskFields({ members, projects, defaults }: {
   </>;
 }
 
-export function TasksPanel({ data, refresh }: WorkspaceProps) {
+export function TasksPanel({ data, refresh, mine = false }: WorkspaceProps & { mine?: boolean }) {
   const [view, setView] = useState<'list' | 'board'>('list');
   const [status, setStatus] = useState('');
   const [member, setMember] = useState('');
   const [project, setProject] = useState('');
   const [deadline, setDeadline] = useState('');
-  const [selected, setSelected] = useState('');
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('task');
+  const user = useAuthStore((state) => state.user?.id);
+  const [slice, setSlice] = useState('all');
+  const setSelected = (id: string) => setParams((value) => {
+    const next = new URLSearchParams(value);
+    if (id) next.set('task', id); else next.delete('task');
+    return next;
+  });
   const action = useAction();
   const base = `/${data.organization.id}/tasks`;
   const canManage = data.role !== 'member';
   const filtered = data.tasks.filter((task) => (!status || status === task.organization_stage)
-    && (!member || member === task.user_id) && (!project || project === task.organization_project_id)
+    && (!mine || task.user_id === user) && (mine || !member || member === task.user_id) && (!project || project === task.organization_project_id)
+    && (slice !== 'assigned' || task.creator_id === user)
+    && (slice !== 'completed' || task.organization_stage === 'done')
+    && (slice !== 'upcoming' || (task.organization_stage !== 'done' && !!task.due_date && Date.parse(task.due_date) >= Date.now()))
     && (!deadline || (deadline === 'overdue' ? overdue(task) : !task.due_date)));
   const task = data.tasks.find((item) => item.id === selected);
   const taskButton = (item: WorkspaceTask) => <button key={item.id} className="ws-task" onClick={() => setSelected(item.id)}>
@@ -51,16 +64,19 @@ export function TasksPanel({ data, refresh }: WorkspaceProps) {
     <span className="ws-tag">{stages[item.organization_stage]}</span>
   </button>;
   return <>
-    <section className="ws-card"><div className="ws-row"><h2>{canManage ? 'Team tasks' : 'Assigned to me'}</h2>
+    <section className="ws-card"><div className="ws-row"><h2>{mine ? 'Assigned to me' : 'Visible team tasks'}</h2>
       <div className="ws-inline"><button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
         <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Kanban</button></div></div>
       <div className="ws-fields ws-filters">
+        <label>Scope<select value={slice} onChange={(event) => setSlice(event.target.value)}>
+          <option value="all">All tasks</option><option value="assigned">Assigned by me</option><option value="upcoming">Upcoming</option><option value="completed">Completed</option>
+        </select></label>
         <label>Status<select value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="">Any status</option>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <label>Member<select value={member} onChange={(event) => setMember(event.target.value)}>
+        {!mine && <label>Member<select value={member} onChange={(event) => setMember(event.target.value)}>
           <option value="">Any member</option>{data.members.map((entry) => <option key={entry.user_id} value={entry.user_id}>{entry.name || entry.email}</option>)}
-        </select></label>
+        </select></label>}
         <label>Project<select value={project} onChange={(event) => setProject(event.target.value)}>
           <option value="">Any project</option>{data.projects.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
         </select></label>
@@ -75,6 +91,7 @@ export function TasksPanel({ data, refresh }: WorkspaceProps) {
         </section>)}</div>}
     </section>
     {task && <TaskDetail key={task.id} task={task} data={data} refresh={refresh} close={() => setSelected('')} />}
+    {task && <TaskOperationsPanel key={`ops-${task.id}`} task={task} data={data} refresh={refresh} />}
     {canManage && <details className="ws-card"><summary>Assign a task</summary><form className="ws-form" onSubmit={(event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -101,6 +118,7 @@ function TaskDetail({ task, data, refresh, close }: WorkspaceProps & { task: Wor
   }, [base, run]);
   return <section className="ws-card"><div className="ws-row"><h2>{task.title}</h2><button onClick={close}>Close details</button></div>
     <p>{task.description || 'No description.'}</p>
+    <Link to={`/jerry?workspace=${data.organization.id}`} state={{ draft: `Read task ${task.id}. Break it into practical smaller tasks and suggest priorities and due dates for review.` }}>Plan subtasks with Jerry</Link>
     <div className="ws-fields ws-meta">
       <div><strong>Assignee</strong><p>{memberName(data, task.user_id)}</p></div>
       <div><strong>Project</strong><p>{project?.name ?? 'No project'}</p></div>

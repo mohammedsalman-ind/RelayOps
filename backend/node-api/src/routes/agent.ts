@@ -61,7 +61,7 @@ router.post('/graft/project-progress/authorize', endpoint((req) => {
   try {
     return { credential: issueCredential(actor(req, workspaceId), 'getProjectProgress', { projectId }, null) };
   } catch {
-    throw new AgentError('CREDENTIALS_NOT_CONFIGURED', 'The FlowTask receiver credential secret is missing or invalid.');
+    throw new AgentError('CREDENTIALS_NOT_CONFIGURED', 'The RelayOps receiver credential secret is missing or invalid.');
   }
 }));
 router.get('/status', endpoint(async (req) => {
@@ -74,7 +74,7 @@ router.get('/status', endpoint(async (req) => {
       const client = await connectGateway();
       try {
         methods = [...(await discover(client)).values()].map(({ tool, service, label, write }) => ({ name: tool, service, label, write }));
-        connection = methods.length ? 'Connected' : 'No FlowTask tools';
+        connection = methods.length ? 'Connected' : 'No RelayOps tools';
         checkedAt = new Date().toISOString();
       } finally { await client.close().catch(() => undefined); }
     } catch (error) {

@@ -87,7 +87,7 @@ export const TopBar: React.FC = () => {
       {/* Mobile Logo */}
       <div className="md:hidden flex items-center gap-2">
         <span className="text-accent text-xl">⚡</span>
-        <span className="font-bold text-lg">FlowTask</span>
+        <span className="font-bold text-lg">RelayOps</span>
       </div>
 
       {/* Right side actions */}

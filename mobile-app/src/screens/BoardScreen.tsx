@@ -86,7 +86,7 @@ export default function BoardScreen({ navigation }: any) {
 
       {/* Flow Philosophy Card */}
       <Animated.View entering={FadeIn.duration(350).delay(250)} style={styles.philosophySection}>
-        <SectionHeader title="How FlowTask thinks" />
+        <SectionHeader title="How RelayOps thinks" />
         <Card elevated={false} style={styles.philosophyCard}>
           <FlowRule icon="mic-outline" text="Capture thoughts, voice or meetings instantly." />
           <FlowRule icon="sparkles-outline" text="Extract deadlines, priorities and next actions." />

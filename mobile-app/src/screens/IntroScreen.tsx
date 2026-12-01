@@ -19,17 +19,17 @@ import { colors } from '../theme/colors';
 import { radii, screenPadding, shadows, spacing } from '../theme/theme';
 
 const DEMO_TASKS = [
-  { time: '09:00', title: 'Strategy Sync', done: true },
-  { time: '11:00', title: 'Review Product Design', done: true },
-  { time: '14:30', title: 'Focus Sprint', done: false },
-  { time: '16:00', title: 'Client Follow-up', done: false },
+  { time: '09:00', title: 'Review planning notes', done: true },
+  { time: '11:00', title: 'Confirm action items', done: true },
+  { time: '14:30', title: 'Update the release checklist', done: false },
+  { time: '16:00', title: 'Send the meeting follow-up', done: false },
 ];
 
 const DEMO_SPACES = [
-  { name: 'Work', taskCount: 8, icon: 'briefcase-outline' as const, tilt: -2 },
-  { name: 'Personal', taskCount: 4, icon: 'home-outline' as const, tilt: 1 },
-  { name: 'Health', taskCount: 3, icon: 'fitness-outline' as const, tilt: 2 },
-  { name: 'Study', taskCount: 5, icon: 'school-outline' as const, tilt: -1 },
+  { name: 'Product', taskCount: 8, icon: 'briefcase-outline' as const, tilt: -2 },
+  { name: 'Design', taskCount: 4, icon: 'color-palette-outline' as const, tilt: 1 },
+  { name: 'Testing', taskCount: 3, icon: 'flask-outline' as const, tilt: 2 },
+  { name: 'Launch', taskCount: 5, icon: 'rocket-outline' as const, tilt: -1 },
 ];
 
 export default function IntroScreen({ navigation }: any) {
@@ -72,7 +72,7 @@ export default function IntroScreen({ navigation }: any) {
         />
         <View style={styles.pillLabel}>
           <AppText variant="caption" style={styles.pillText}>
-            {['PLAN', 'ORGANIZE', 'JERRY AI'][index]}
+            {['MEETINGS', 'PROJECTS', 'JERRY AI'][index]}
           </AppText>
         </View>
         <Pressable
@@ -102,10 +102,10 @@ export default function IntroScreen({ navigation }: any) {
         <View style={[styles.panel, { width }]}>
           <View style={styles.panelHead}>
             <AppText variant="display" style={styles.panelTitle}>
-              Your day, planned{'\n'}in minutes.
+              Keep meeting decisions{'\n'}moving.
             </AppText>
             <AppText variant="bodySecondary" style={styles.panelSub}>
-              A continuous timeline rail, focus sessions, and automatic progress rings keep you in flow.
+              Capture the next steps, confirm responsibilities, and track deadlines.
             </AppText>
           </View>
           <View style={styles.visualWrap}>
@@ -117,10 +117,10 @@ export default function IntroScreen({ navigation }: any) {
         <View style={[styles.panel, { width }]}>
           <View style={styles.panelHead}>
             <AppText variant="display" style={styles.panelTitle}>
-              Everything in its{'\n'}right space.
+              Follow the work{'\n'}across teams.
             </AppText>
             <AppText variant="bodySecondary" style={styles.panelSub}>
-              Work, personal, health, and study separated neatly with dedicated color accents and boards.
+              See where projects stand and which team commitments are still open.
             </AppText>
           </View>
           <View style={styles.visualWrap}>
@@ -132,15 +132,15 @@ export default function IntroScreen({ navigation }: any) {
         <View style={[styles.panel, { width }]}>
           <View style={styles.panelHead}>
             <AppText variant="display" style={styles.panelTitle}>
-              Speak your mind.{'\n'}Jerry handles it.
+              Get help with{'\n'}meeting follow-ups.
             </AppText>
             <AppText variant="bodySecondary" style={styles.panelSub}>
-              Bilingual English & Hindi speech recognition turns thoughts directly into scheduled tasks.
+              Ask Jerry about next steps and upcoming deadlines.
             </AppText>
           </View>
           <View style={styles.jerryDemoWrap}>
-            <UserBubble text="Jerry, remind me to send sprint report tomorrow at 10am" />
-            <JerryBubble text="Got it! Scheduled 'Send sprint report' for tomorrow at 10:00 AM in Work space." />
+            <UserBubble text="What’s still open from our launch meeting?" />
+            <JerryBubble text="The release checklist and team follow-up are still open." />
           </View>
         </View>
       </ScrollView>

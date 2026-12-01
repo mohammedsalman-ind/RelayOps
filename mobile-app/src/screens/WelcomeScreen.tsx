@@ -17,10 +17,10 @@ import { colors } from '../theme/colors';
 import { radii, screenPadding, shadows, spacing } from '../theme/theme';
 
 const DEMO_TASKS = [
-  { time: '09:00', title: 'Product Review', done: true },
-  { time: '11:30', title: 'Team Sync & Notes', done: true },
-  { time: '14:00', title: 'Deep Work Focus', done: false },
-  { time: '17:00', title: 'Workout & Health', done: false },
+  { time: '09:00', title: 'Review launch decisions', done: true },
+  { time: '11:30', title: 'Confirm task owners', done: true },
+  { time: '14:00', title: 'Publish the launch checklist', done: false },
+  { time: '17:00', title: 'Send team follow-up', done: false },
 ];
 
 export default function WelcomeScreen({ navigation }: any) {
@@ -43,15 +43,15 @@ export default function WelcomeScreen({ navigation }: any) {
       <View style={styles.hero}>
         <Animated.View entering={FadeInDown.duration(500).springify().damping(16)}>
           <AppText variant="displayXL" style={styles.headline}>
-            Your day,{'\n'}finally in{' '}
+            Turn conversations{'\n'}into{' '}
             <AppText variant="displayXLItalic" style={styles.accent}>
-              flow.
+              execution.
             </AppText>
           </AppText>
         </Animated.View>
         <Animated.View entering={FadeIn.duration(400).delay(150)}>
           <AppText variant="bodySecondary" style={styles.support}>
-            Plan tasks, manage time, and keep everything that matters in one place.
+            RelayOps connects team meetings to the work that follows. Here’s an example of a launch plan.
           </AppText>
         </Animated.View>
       </View>

@@ -1,144 +1,103 @@
-import { useNavigate } from 'react-router-dom';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Ionicons } from '@/components/ui/web-icons';
-import Animated, { FadeIn, FadeInDown } from '@/components/ui/web-motion';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight, AudioLines, Bell, BookOpen, CalendarClock, Check, CheckCircle2,
+  ClipboardCheck, FileText, Layers, Sparkles, Users, Workflow,
+} from 'lucide-react';
+import './onboarding.css';
 
-import { AppText } from '@/components/ui/app-text';
-import { MiniSchedule } from '@/components/feature/mini-schedule';
-import { colors } from '@/theme/colors';
-import { radii, screenPadding, shadows, spacing } from '@/theme/theme';
+const stages = [
+  { name: 'Capture', description: 'Upload a transcript or add meeting notes.', icon: AudioLines },
+  { name: 'Review', description: 'Review the actions Jerry found and who should own them.', icon: Sparkles },
+  { name: 'Execute', description: 'Assign the approved tasks and track delivery.', icon: CheckCircle2 },
+] as const;
 
-const DEMO_TASKS = [
-  { time: '09:00', title: 'Product Review', done: true },
-  { time: '11:30', title: 'Team Sync & Notes', done: true },
-  { time: '14:00', title: 'Deep Work Focus', done: false },
-  { time: '17:00', title: 'Workout & Health', done: false },
-];
+const capabilities = [
+  { title: 'AI meeting intelligence', description: 'Extract decisions, follow-ups, and action items from a transcript. Review each suggestion alongside its source.', icon: Sparkles },
+  { title: 'Task assignment', description: 'Match action items to workspace members. Review roles and deadlines before assigning work.', icon: ClipboardCheck },
+  { title: 'Organizational memory', description: 'Return to meeting summaries, project decisions, and past commitments with their original context.', icon: BookOpen },
+  { title: 'Workload management', description: 'See open assignments and approaching deadlines across the team before deciding who takes the next task.', icon: Users },
+  { title: 'Automated follow-ups', description: 'Keep new assignments, upcoming meetings, and overdue commitments visible through reminders.', icon: Bell },
+  { title: 'Connected services', description: 'Connect meeting records, project progress, and task actions through the organization workspace.', icon: Layers },
+] as const;
 
-export default function WelcomeScreen() {
-  const navigate = useNavigate();
-
-  return (
-    <View style={styles.screen}>
-      <View style={styles.hero}>
-        <Animated.View entering={FadeInDown.duration(500).springify().damping(16)}>
-          <AppText variant="displayXL" style={styles.headline}>
-            Your day,{'\n'}finally in{' '}
-            <AppText variant="displayXLItalic" style={styles.accent}>
-              flow.
-            </AppText>
-          </AppText>
-        </Animated.View>
-        <Animated.View entering={FadeIn.duration(400).delay(150)}>
-          <AppText variant="bodySecondary" style={styles.support}>
-            Plan tasks, manage time, and keep everything that matters in one place.
-          </AppText>
-        </Animated.View>
-      </View>
-
-      <Animated.View
-        entering={FadeInDown.duration(500).delay(250).springify().damping(16)}
-        style={styles.heroCard}
-      >
-        <View style={styles.tilt}>
-          <MiniSchedule tasks={DEMO_TASKS} />
-        </View>
-      </Animated.View>
-
-      <Animated.View entering={FadeIn.duration(400).delay(400)} style={styles.footer}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigate('/intro')}
-          style={({ pressed }) => [styles.cta, pressed ? styles.pressed : null]}
-        >
-          <AppText variant="button" style={styles.ctaLabel}>
-            Get started
-          </AppText>
-          <Ionicons name="arrow-forward" size={18} color={colors.derived.onAccent} />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => navigate('/login')}
-          style={styles.loginRow}
-        >
-          <AppText variant="caption" style={styles.loginText}>
-            Already have an account?{' '}
-            <AppText variant="caption" style={styles.loginLink}>
-              Log in
-            </AppText>
-          </AppText>
-        </Pressable>
-      </Animated.View>
-    </View>
-  );
+export function RelayOpsBrand() {
+  return <Link className="relay-brand" to="/" aria-label="RelayOps home">
+    <span className="relay-logo" aria-hidden="true"><Workflow size={20} strokeWidth={2.2} /></span>
+    <span>RelayOps</span>
+  </Link>;
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingHorizontal: screenPadding,
-    paddingTop: 68,
-    paddingBottom: 40,
-    justifyContent: 'space-between',
-  },
-  hero: {
-    gap: spacing.sm,
-  },
-  headline: {
-    fontWeight: '700',
-    fontSize: 38,
-    lineHeight: 46,
-    color: colors.ink,
-  },
-  accent: {
-    color: colors.accent,
-  },
-  support: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 22,
-  },
-  heroCard: {
-    alignItems: 'center',
-    marginVertical: spacing.lg,
-  },
-  tilt: {
-    width: '100%',
-    maxWidth: 340,
-    transform: [{ rotate: '-1.5deg' }],
-  },
-  footer: {
-    gap: spacing.md,
-  },
-  cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.accent,
-    borderRadius: radii.pill,
-    paddingVertical: 16,
-    ...shadows.floating,
-  },
-  ctaLabel: {
-    color: colors.derived.onAccent,
-    fontWeight: '700',
-  },
-  loginRow: {
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  loginText: {
-    color: colors.textSecondary,
-  },
-  loginLink: {
-    color: colors.accentDeep,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.99 }],
-  },
-});
+function WorkflowPreview() {
+  const [active, setActive] = useState(0);
+  return <section id="workflow" className="relay-workflow" aria-labelledby="relay-preview-title">
+    <div className="relay-workflow-header">
+      <div className="relay-workflow-heading">
+        <span className="relay-workflow-icon"><Workflow size={20} aria-hidden="true" /></span>
+        <div><h2 id="relay-preview-title">Meeting to execution</h2><p>Workflow preview</p></div>
+      </div>
+      <span className="relay-preview-label">Example meeting</span>
+    </div>
+    <div className="relay-stage-grid" role="group" aria-label="Workflow steps">
+      {stages.map(({ name, icon: Icon }, index) => (
+        <button key={name} type="button" aria-pressed={active === index} onClick={() => setActive(index)}>
+          <Icon size={17} aria-hidden="true" /><span>{name}</span>
+        </button>
+      ))}
+    </div>
+    <div className="relay-stage-content" aria-live="polite">
+      <p className="relay-stage-description">{stages[active].description}</p>
+      <div className="relay-example-card">
+        {active === 0 ? <>
+          <div className="relay-example-heading"><FileText size={19} aria-hidden="true" /><div><h3>Launch planning</h3><p>Meeting transcript</p></div></div>
+          <blockquote>“I’ll complete the dashboard export by Friday.”</blockquote>
+          <span className="relay-speaker">Somya · Product team</span>
+        </> : <>
+          <div className="relay-example-heading"><ClipboardCheck size={19} aria-hidden="true" /><div><h3>Complete the dashboard export</h3><p>{active === 1 ? 'Suggested action item' : 'Launch project'}</p></div></div>
+          <div className="relay-example-meta"><span><Users size={14} aria-hidden="true" /> Somya</span><span><CalendarClock size={14} aria-hidden="true" /> Friday</span></div>
+          <p className="relay-preview-status">{active === 1 ? <><Sparkles size={15} aria-hidden="true" /> Ready for review</> : <><Check size={15} aria-hidden="true" /> Assigned after approval</>}</p>
+        </>}
+      </div>
+    </div>
+  </section>;
+}
+
+export default function WelcomeScreen() {
+  return <div className="relay-public">
+    <header className="relay-public-header relay-container">
+      <RelayOpsBrand />
+      <nav className="relay-public-nav" aria-label="Main navigation">
+        <a href="#workflow" className="relay-nav-section">Workflow</a>
+        <a href="#capabilities" className="relay-nav-section">Capabilities</a>
+        <Link to="/login" className="relay-login-link">Log in</Link>
+        <Link to="/register" className="relay-cta relay-cta-small">Get started</Link>
+      </nav>
+    </header>
+    <main>
+      <section className="relay-hero relay-container" aria-labelledby="relay-hero-title">
+        <div className="relay-hero-copy">
+          <p className="relay-tagline">Turn Conversations into Execution.</p>
+          <h1 id="relay-hero-title">Your meetings should end with action, not just notes.</h1>
+          <p>RelayOps turns organizational conversations into actionable tasks, intelligently coordinates teams, and ensures every commitment moves toward completion.</p>
+          <div className="relay-hero-links">
+            <Link to="/register" className="relay-cta">Create your workspace <ArrowRight size={18} aria-hidden="true" /></Link>
+            <a className="relay-secondary-link" href="#workflow">See how it works</a>
+          </div>
+        </div>
+        <WorkflowPreview />
+      </section>
+      <section id="capabilities" className="relay-capabilities relay-container" aria-labelledby="relay-capabilities-title">
+        <h2 id="relay-capabilities-title">Give every commitment a clear next step.</h2>
+        <div className="relay-capability-grid">
+          {capabilities.map(({ title, description, icon: Icon }) => <article className="relay-capability" key={title}>
+            <span className="relay-capability-icon"><Icon size={20} aria-hidden="true" /></span>
+            <h3>{title}</h3><p>{description}</p>
+          </article>)}
+        </div>
+      </section>
+    </main>
+    <footer className="relay-public-footer relay-container">
+      <RelayOpsBrand /><Link to="/login" className="relay-login-link">Log in</Link>
+    </footer>
+  </div>;
+}

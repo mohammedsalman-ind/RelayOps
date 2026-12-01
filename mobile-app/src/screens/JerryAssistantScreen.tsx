@@ -61,7 +61,7 @@ const suggestedPrompts = [
 
 function getGreetingMessage(): string {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning! I'm Jerry, your FlowTask assistant. How can I help you flow today?";
+  if (hour < 12) return "Good morning! I'm Jerry, your RelayOps assistant. What would you like to work on?";
   if (hour < 17) return "Good afternoon! I'm Jerry. What would you like to plan or organize?";
   return "Good evening! I'm Jerry. Ready to review today's accomplishments or plan ahead?";
 }
@@ -173,7 +173,7 @@ export default function JerryAssistantScreen({ navigation }: any) {
       if (!permission.granted) {
         Alert.alert(
           'Microphone permission required',
-          'FlowTask needs microphone access to convert your speech to text for Jerry. Please enable microphone permissions in your settings.'
+          'RelayOps needs microphone access to convert your speech to text for Jerry. Please enable microphone permissions in your settings.'
         );
         return;
       }
@@ -302,9 +302,9 @@ export default function JerryAssistantScreen({ navigation }: any) {
         addJerryMessage(reply, true);
       } else if (classified.intent === 'task_complete' || classified.intent === 'task_delete') {
         refreshTasks().catch(() => {});
-        addJerryMessage(classified.reply || "Got it. I've updated your FlowTask plan.", true);
+        addJerryMessage(classified.reply || "Got it. I've updated your RelayOps plan.", true);
       } else {
-        addJerryMessage(classified.reply || "Got it. I've updated your FlowTask plan.", true);
+        addJerryMessage(classified.reply || "Got it. I've updated your RelayOps plan.", true);
       }
     } catch (err: any) {
       const msg = err instanceof Error ? err.message : String(err || '');

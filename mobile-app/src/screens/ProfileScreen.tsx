@@ -26,7 +26,7 @@ export default function ProfileScreen({ navigation }: any) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    Alert.alert('Log out', 'Are you sure you want to log out of FlowTask?', [
+    Alert.alert('Log out', 'Are you sure you want to log out of RelayOps?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Log out',
@@ -82,7 +82,7 @@ export default function ProfileScreen({ navigation }: any) {
         </View>
         <View style={styles.profileCopy}>
           <AppText variant="title" style={{ color: theme.text, fontSize: 20 }}>
-            {user?.user_metadata?.name || 'FlowTask User'}
+            {user?.user_metadata?.name || 'RelayOps User'}
           </AppText>
           <AppText variant="caption" style={{ color: theme.muted, marginTop: 2 }}>
             {user?.email || 'No email registered'}
@@ -158,14 +158,14 @@ export default function ProfileScreen({ navigation }: any) {
 
           <Pressable
             accessibilityRole="button"
-            onPress={() => Share.share({ message: 'Try FlowTask, a productivity app with AI meeting follow-ups.' })}
+            onPress={() => Share.share({ message: 'Try RelayOps for turning meeting decisions into assigned work.' })}
             style={({ pressed }) => [styles.settingRow, pressed ? styles.pressed : null]}
           >
             <View style={styles.iconChip}>
               <Ionicons name="share-social-outline" size={18} color={colors.accentDeep} />
             </View>
             <View style={{ flex: 1 }}>
-              <AppText variant="subtitle" style={{ color: theme.text }}>Share FlowTask</AppText>
+              <AppText variant="subtitle" style={{ color: theme.text }}>Share RelayOps</AppText>
               <AppText variant="caption" style={{ color: theme.muted }}>Invite a colleague or friend</AppText>
             </View>
             <Ionicons name="chevron-forward" size={16} color={theme.muted} />
@@ -180,7 +180,7 @@ export default function ProfileScreen({ navigation }: any) {
         </AppText>
         <Card style={styles.groupCard}>
           <AppText variant="bodySecondary" style={{ color: theme.muted, lineHeight: 20 }}>
-            FlowTask combines task planning, calendar focus, and AI meeting follow-ups into a unified, mobile-first productivity workflow.
+            RelayOps connects team meetings, decisions, and assigned work in one organization workspace.
           </AppText>
           <View style={[styles.divider, { borderTopColor: theme.border, marginVertical: 8 }]} />
           <View style={styles.metaRow}>
@@ -216,7 +216,7 @@ export default function ProfileScreen({ navigation }: any) {
       </Pressable>
 
       <AppText variant="caption" style={[styles.version, { color: theme.muted }]}>
-        FlowTask 1.0.0
+        RelayOps 1.0.0
       </AppText>
     </ScrollView>
   );

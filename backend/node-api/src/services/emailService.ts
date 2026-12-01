@@ -1,5 +1,5 @@
 /**
- * Email service abstraction for FlowTask.
+ * Email service abstraction for RelayOps.
  *
  * Currently a logging stub. To enable real email delivery:
  * 1. Set EMAIL_PROVIDER=resend|sendgrid|nodemailer in .env
@@ -30,8 +30,8 @@ export type AssignmentEmailParams = {
 export async function sendWorkspaceInvite(email: string, organization: string, link: string): Promise<EmailResult> {
   const provider = process.env.EMAIL_PROVIDER || 'none';
   const from = process.env.EMAIL_FROM || 'noreply@flowtask.app';
-  const subject = 'Your FlowTask workspace invitation';
-  const message = `You were invited to join ${organization} in FlowTask. Sign in with this email to respond. The invitation expires in 7 days.\n\n${link}`;
+  const subject = 'Your RelayOps workspace invitation';
+  const message = `You were invited to join ${organization} in RelayOps. Sign in with this email to respond. The invitation expires in 7 days.\n\n${link}`;
   if (provider !== 'resend' && provider !== 'sendgrid') return { success: false, provider };
   const resend = provider === 'resend';
   const key = resend ? process.env.RESEND_API_KEY : process.env.SENDGRID_API_KEY;
@@ -83,7 +83,7 @@ export async function sendAssignmentEmail(params: AssignmentEmailParams): Promis
 }
 
 /**
- * Send assignment invitation email to a non-FlowTask user.
+ * Send assignment invitation email to a non-RelayOps user.
  */
 export async function sendInvitationEmail(params: AssignmentEmailParams): Promise<EmailResult> {
   const provider = process.env.EMAIL_PROVIDER || 'none';
@@ -113,8 +113,8 @@ async function sendViaResend(params: AssignmentEmailParams): Promise<EmailResult
     : '';
 
   const subject = params.isExistingUser
-    ? `${params.senderName} assigned you a task on FlowTask`
-    : `${params.senderName} invited you to a task on FlowTask`;
+    ? `${params.senderName} assigned you a task on RelayOps`
+    : `${params.senderName} invited you to a task on RelayOps`;
 
   const htmlBody = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px;">
@@ -125,11 +125,11 @@ async function sendViaResend(params: AssignmentEmailParams): Promise<EmailResult
       </div>
       <p style="font-size: 14px; color: #7A7773; margin: 16px 0;">
         ${params.isExistingUser
-          ? 'Open FlowTask to view and work on this task.'
-          : 'Create a FlowTask account to accept this task.'}
+          ? 'Open RelayOps to view and work on this task.'
+          : 'Create a RelayOps account to accept this task.'}
       </p>
       <a href="flowtask://auth/callback" style="display: inline-block; background: #C98664; color: #FFFFFF; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 700; font-size: 14px;">
-        Open FlowTask
+        Open RelayOps
       </a>
     </div>
   `;
@@ -170,8 +170,8 @@ async function sendViaSendGrid(params: AssignmentEmailParams): Promise<EmailResu
     : '';
 
   const subject = params.isExistingUser
-    ? `${params.senderName} assigned you a task on FlowTask`
-    : `${params.senderName} invited you to a task on FlowTask`;
+    ? `${params.senderName} assigned you a task on RelayOps`
+    : `${params.senderName} invited you to a task on RelayOps`;
 
   const htmlContent = `
     <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px;">
@@ -181,7 +181,7 @@ async function sendViaSendGrid(params: AssignmentEmailParams): Promise<EmailResu
         ${dueLine ? `<p style="font-size: 14px; color: #7A7773; margin: 0;">${dueLine}</p>` : ''}
       </div>
       <a href="flowtask://auth/callback" style="display: inline-block; background: #C98664; color: #FFFFFF; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: 700;">
-        Open FlowTask
+        Open RelayOps
       </a>
     </div>
   `;

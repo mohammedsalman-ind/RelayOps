@@ -26,7 +26,7 @@ type NotifyAssignmentParams = {
  *
  * After a TaskAssignment is successfully created, call this function
  * to trigger all applicable notification channels:
- *   1. In-app notification (if recipient is an existing FlowTask user)
+ *   1. In-app notification (if recipient is an existing RelayOps user)
  *   2. Email notification (always — assignment or invitation)
  *   3. Phone notification is handled client-side via the notifications table poll
  *

@@ -15,7 +15,7 @@ export default function MoreScreen({ navigation }: any) {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
-    Alert.alert('Log out', 'Are you sure you want to log out of FlowTask?', [
+    Alert.alert('Log out', 'Are you sure you want to log out of RelayOps?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Log out',
@@ -114,7 +114,7 @@ export default function MoreScreen({ navigation }: any) {
     >
       <View style={styles.header}>
         <AppText variant="micro" style={styles.eyebrow}>
-          FlowTask Hub
+          RelayOps Hub
         </AppText>
         <AppText variant="display" style={[styles.title, { color: theme.text }]}>
           More
@@ -128,7 +128,7 @@ export default function MoreScreen({ navigation }: any) {
         </View>
         <View style={styles.userText}>
           <AppText variant="subtitle" style={{ color: theme.text }}>
-            {user?.user_metadata?.name || 'FlowTask User'}
+            {user?.user_metadata?.name || 'RelayOps User'}
           </AppText>
           <AppText variant="caption" style={{ color: theme.muted }}>
             {user?.email || 'Signed in'}
@@ -219,7 +219,7 @@ export default function MoreScreen({ navigation }: any) {
       </Pressable>
 
       <AppText variant="caption" style={[styles.versionText, { color: theme.muted }]}>
-        FlowTask v1.0.0 · Mobile Productivity & AI Follow-ups
+        RelayOps v1.0.0 · Organization workspace
       </AppText>
     </ScrollView>
   );

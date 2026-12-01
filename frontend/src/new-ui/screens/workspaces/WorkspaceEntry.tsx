@@ -27,7 +27,7 @@ export function WorkspaceEntry() {
       <header className="flow-workspace-entry__header">
         <div className="flow-workspace-entry__brand">
           <span className="flow-workspace-entry__mark"><Ionicons name="flash" size={18} /></span>
-          <span>FlowTask</span>
+          <span>RelayOps</span>
         </div>
         <button className="flow-workspace-entry__logout" type="button" onClick={() => void logout()}>Sign out</button>
       </header>

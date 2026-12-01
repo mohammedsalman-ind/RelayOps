@@ -63,7 +63,7 @@ export const RegisterPage: React.FC = () => {
         <div className="relative z-10 text-center space-y-6">
           <div className="text-8xl animate-pulse-soft">⚡</div>
           <h1 className="text-4xl font-bold tracking-tight">
-            Join FlowTask
+            Join RelayOps
           </h1>
           <p className="text-lg text-text-muted max-w-md">
             Start managing your tasks, habits, and goals in one unified space.

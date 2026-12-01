@@ -145,7 +145,7 @@ export default function AddTaskScreen({ navigation, route }: any) {
         navigation.goBack();
       } else {
         await createTask(payload);
-        Alert.alert('Task saved', 'Your task was added to FlowTask.');
+        Alert.alert('Task saved', 'Your task was added to RelayOps.');
         navigation.goBack();
       }
     } catch (err: any) {

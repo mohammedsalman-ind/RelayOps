@@ -130,7 +130,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`
-  ⚡ FlowTask API running on http://0.0.0.0:${PORT}
+  ⚡ RelayOps API running on http://0.0.0.0:${PORT}
   📋 Health check:      http://localhost:${PORT}/api/health
   🌐 LAN access:       http://<your-ip>:${PORT}
   🔐 Auth routes:       http://localhost:${PORT}/api/auth/*

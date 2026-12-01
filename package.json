@@ -2,7 +2,7 @@
   "name": "flowtask",
   "version": "1.0.0",
   "private": true,
-  "description": "FlowTask — AI-Powered Task Manager",
+  "description": "RelayOps — AI-powered organization workspace",
   "workspaces": [
     "frontend",
     "backend/node-api",

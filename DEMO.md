@@ -1,26 +1,26 @@
-# Two-minute FlowTask demo
+# RelayOps hackathon demo
 
-**PS11 — AI Agents & MCP**
+**Turn Conversations into Execution.** PS11 · AI Agents & MCP
 
-## Rehearsal setup
+Apply the SQL migrations and start the web app, Node API, Python API, and native Gateway. Build and restart Gateway with the current receiver contract. Use a team-visible meeting so the review can call PlanningService and MeetingService. [Setup](README.md), [Gateway and Grafts](GRAFTCODE_INTEGRATION.md)
 
-- Apply migrations 012 through 016 to a demo Supabase project. Start the project-key Gateway, web app, Node API, and Python API using the [setup guide](README.md).
-- Sign in as a workspace manager. Prepare one project with an overdue high-priority task, an explicitly blocked task, and members with different workload counts.
-- Save analysis for a recent team-visible meeting with one or two unconverted action items. Use demo records and keep raw transcripts, credentials, and personal data out of the recording.
-- Open Graftcode Vision, Jerry scoped to the demo workspace, the task board, and the Control Center in separate tabs. Rehearse the approved example before recording. The [verification guide](GRAFTCODE_INTEGRATION.md#verification) lists which checks require live credentials.
+Use the optional local demo organization or a synthetic organization with a project and accounts named **Asha Shah**, **Ramon Vega**, and **Casey Morgan**. Sign in as its owner or manager. Use the following transcript as a text file or paste it into **Edit transcript**.
 
-| Time | On screen | Narration and action |
+```text
+Asha Shah: I will finish the launch slides by tomorrow.
+Casey Morgan: Asha Shah will also review the screenshots. She should send them to Ramon Vega by tomorrow.
+Ramon Vega: I will run the final accessibility checks once the screenshots arrive.
+Casey Morgan: We agreed to include keyboard navigation in the launch checklist.
+```
+
+| Time | Show | Demonstrate |
 | --- | --- | --- |
-| 0:00–0:17 | Workspace task board | “FlowTask turns team records and meeting decisions into work people can act on. Here's an overdue task and a blocker in the same project.” |
-| 0:17–0:32 | Graftcode Vision and Control Center | “Gateway hosts these business methods. Jerry discovers them through MCP.” Show TaskService and MeetingService in Vision, then the observed connection and tool count in FlowTask. |
-| 0:32–0:55 | Scoped Jerry | Send “Turn our latest team meeting into assigned tasks. Skip action items already converted.” Point to the live meeting and workload reads as they arrive. |
-| 0:55–1:18 | Approval preview | “Jerry has read the meeting and checked current workload. The proposal lists the exact tasks, assignees, and due dates.” Open one preview, review it, and click **Approve and execute**. |
-| 1:18–1:37 | Workspace tasks and timeline | “The Gateway executed the approved operation. The tasks are now on the board and the assignees have their in-app notifications.” Show the receipt and verify a created task in FlowTask. |
-| 1:37–2:00 | Projects and Control Center | Load the project progress card through the generated Graft. Open the confirmed MCP write in the Control Center. “Gateway hosted the methods, Jerry discovered them, and FlowTask shows the resulting work.” End on **PS11 · #BuildWithGraftCode**. |
+| 0:00–0:20 | Meeting upload | Open a meeting, upload or paste the source, and click **Analyze with Jerry**. |
+| 0:20–0:48 | Review | Open a draft. Point to its source quote, the matched organization member, and any uncertainty or dependency left for review. |
+| 0:48–1:14 | Planning and approval | Click **Review workload via Graftcode**. Review the workload next to the proposed assignee, confirm the fields, and click **Approve and assign**. |
+| 1:14–1:38 | Task board and notifications | Show the task, its source meeting, and the assignee’s in-app notification. Open project progress to show how the assignment contributes to the project. |
+| 1:38–2:00 | Control Center | Show the observed PlanningService read and MeetingService write. If the generated browser Graft is installed, load the project progress card through it and show the live Gateway connection. |
 
-## Reliability and extensibility checks
+For the replay, use a fresh demonstration meeting so the approvals start pending. The Gateway records only observed calls. A confirmed database-path approval appears as such in the meeting and has no fabricated MCP receipt. Turn off Gateway in a rehearsal to check the error and explicit database option.
 
-1. Ask for the blocked tasks in the project. Point to `getBlockedTasks` in the catalog and the recorded tool event if Jerry selects it.
-2. Stop the demo Gateway and ask for overdue tasks. Show the connection error and the unavailable status in the Control Center.
-3. Restart the same Gateway and use **Retry**. Show the updated connection and the next real call.
-4. Ask for a daily standup as a read-only example. The action timeline and task counts should come from the live workspace.
+In a longer demo, ask Jerry which meeting commitments remain incomplete, compare two recorded decisions, or propose a new project. Approve any suggested writes only after showing the reviewed proposal.

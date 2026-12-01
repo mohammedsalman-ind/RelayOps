@@ -77,13 +77,13 @@ export default function SignupScreen({ navigation }: any) {
       >
         <Animated.View entering={FadeInDown.duration(450)} style={styles.head}>
           <AppText variant="micro" style={styles.eyebrow}>
-            Join FlowTask
+            Join RelayOps
           </AppText>
           <AppText variant="display" style={[styles.title, { color: theme.text }]}>
             Create your account
           </AppText>
           <AppText variant="bodySecondary" style={{ color: theme.muted }}>
-            Start with a real FlowTask workspace and keep your tasks synced.
+            Create your account to join your team and keep assignments synced.
           </AppText>
         </Animated.View>
 

@@ -80,7 +80,7 @@ export default function SettingsScreen({ navigation }: any) {
       return;
     }
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Enable biometric unlock for FlowTask',
+      promptMessage: 'Enable biometric unlock for RelayOps',
     });
     setBiometric(result.success);
     await AsyncStorage.setItem('flowtask-biometric-enabled', result.success ? 'true' : 'false');
@@ -89,7 +89,7 @@ export default function SettingsScreen({ navigation }: any) {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Delete account',
-      'This will permanently delete your FlowTask account and all associated tasks, meetings, and data. This action cannot be undone.',
+      'This will permanently delete your RelayOps account and all associated tasks, meetings, and data. This action cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -148,7 +148,7 @@ export default function SettingsScreen({ navigation }: any) {
         </View>
         <View style={{ flex: 1 }}>
           <AppText variant="subtitle" style={{ color: theme.text }}>
-            {user?.user_metadata?.name || 'FlowTask User'}
+            {user?.user_metadata?.name || 'RelayOps User'}
           </AppText>
           <AppText variant="caption" style={{ color: theme.muted, marginTop: 2 }}>
             {user?.email || 'Signed in'}
@@ -226,7 +226,7 @@ export default function SettingsScreen({ navigation }: any) {
                 : !biometricEnrolled
                 ? 'Enroll fingerprint/face on device first'
                 : biometric
-                ? 'Unlock FlowTask with biometrics'
+                ? 'Unlock RelayOps with biometrics'
                 : 'Require fingerprint or face unlock'
             }
             value={biometric}
@@ -262,7 +262,7 @@ export default function SettingsScreen({ navigation }: any) {
             <Ionicons name="information-circle-outline" size={19} color={colors.accentDeep} />
             <View style={{ flex: 1, marginLeft: 12 }}>
               <AppText variant="subtitle" style={{ color: theme.text }}>Version</AppText>
-              <AppText variant="caption" style={{ color: theme.muted }}>FlowTask 1.0.0 (Expo SDK 54)</AppText>
+              <AppText variant="caption" style={{ color: theme.muted }}>RelayOps 1.0.0 (Expo SDK 54)</AppText>
             </View>
           </View>
         </Card>

@@ -167,9 +167,9 @@ function BiometricLockScreen() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: theme.background }}>
       <Ionicons name="finger-print-outline" size={58} color={theme.primary} />
-      <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', marginTop: 16 }}>FlowTask is locked</Text>
+      <Text style={{ color: theme.text, fontSize: 26, fontWeight: '900', marginTop: 16 }}>RelayOps is locked</Text>
       <Text style={{ color: theme.muted, textAlign: 'center', marginTop: 8, marginBottom: 22 }}>Use your fingerprint, face unlock, or device authentication to continue.</Text>
-      <View style={{ width: '100%' }}><AppButton label="Unlock FlowTask" icon="lock-open-outline" onPress={handleUnlock} loading={busy} disabled={busy} /></View>
+      <View style={{ width: '100%' }}><AppButton label="Unlock RelayOps" icon="lock-open-outline" onPress={handleUnlock} loading={busy} disabled={busy} /></View>
       {error ? <Text style={{ color: theme.danger, marginTop: 12, fontWeight: '700', textAlign: 'center' }}>{error}</Text> : null}
       <Text
         onPress={handleUsePassword}
@@ -222,7 +222,7 @@ function AppNavigatorInner() {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
         <ActivityIndicator color={theme.primary} size="large" />
-        <Text style={{ color: theme.muted, marginTop: 12, fontWeight: '700' }}>Loading FlowTask</Text>
+        <Text style={{ color: theme.muted, marginTop: 12, fontWeight: '700' }}>Loading RelayOps</Text>
       </View>
     );
   }

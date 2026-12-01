@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -6,9 +6,12 @@ import { createUserClient } from '../db/supabase.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { answerSchema, meetingDay, prepareAnalysis, type Member } from '../services/workspaceAnalysis.js';
 import { sendWorkspaceInvite } from '../services/emailService.js';
+import { AgentError, call, connectGateway, discover } from '../agent/gateway.js';
+import relayOperationsRouter from './relayOperations.js';
 
 const router = Router();
 router.use(authMiddleware);
+router.use('/:org/operations', relayOperationsRouter);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
 const uuid = z.string().uuid();
 const role = z.enum(['admin', 'manager', 'member']);
@@ -88,10 +91,10 @@ function endpoint(handler: (req: Request, client: ReturnType<typeof createUserCl
       const data = await handler(req, createUserClient(req.accessToken!));
       res.status(status).json({ data, error: null, status });
     } catch (error) {
-      const httpError = error instanceof HttpError ? error
+      const httpError = error instanceof HttpError || error instanceof AgentError ? error
         : error instanceof z.ZodError ? new HttpError(400, error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join(' · '))
           : new HttpError(500, 'Workspace request failed.');
-      if (!(error instanceof HttpError || error instanceof z.ZodError)) console.error('Workspace request failed', error);
+      if (!(error instanceof HttpError || error instanceof AgentError || error instanceof z.ZodError)) console.error('Workspace request failed', error);
       res.status(httpError.status).json({ data: null, error: httpError.message, status: httpError.status });
     }
   };
@@ -160,10 +163,14 @@ router.get('/:org', endpoint(async (req, client) => {
     readWorkspaceRows((from, to) => client.from('organization_projects').select('*').eq('organization_id', org)
       .order('created_at', { ascending: false }).order('id').range(from, to)),
     readWorkspaceRows((from, to) => client.from('organization_meetings')
-      .select(`${meetingFields},analysis_version,overview:analysis->>overview` as const).eq('organization_id', org)
+      .select(`${meetingFields},analysis_version,overview:analysis->>overview,decisions:analysis->decisions` as const).eq('organization_id', org)
       .order('starts_at', { ascending: false }).order('id').range(from, to)),
-    readWorkspaceRows((from, to) => client.from('tasks').select(taskFields).eq('organization_id', org)
-      .order('created_at', { ascending: false }).order('id').range(from, to)),
+    readWorkspaceRows(async (from, to) => {
+      const page = (fields: string) => client.from('tasks').select(fields).eq('organization_id', org)
+        .order('created_at', { ascending: false }).order('id').range(from, to);
+      const result = await page(`${taskFields},creator_id`);
+      return result.error?.code === '42703' ? page(taskFields) : result;
+    }),
     client.from('organization_activity').select('*').eq('organization_id', org).order('created_at', { ascending: false }).limit(15),
   ]);
   return { organization: unwrap(organization), role: memberRole, members,
@@ -174,6 +181,29 @@ router.get('/:org', endpoint(async (req, client) => {
 router.put('/:org', endpoint(async (req, client) => row(await client.rpc('workspace_settings', {
   workspace: organizationId(req), settings: settings.parse(req.body),
 }))));
+
+router.get('/:org/memory', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  await getRole(client, org);
+  const query = z.string().trim().max(180).parse(req.query.q ?? '');
+  return unwrap(await client.rpc('relayops_search_memory', { workspace: org, query, result_limit: 40 }));
+}));
+
+router.get('/:org/memory/:id', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  await getRole(client, org);
+  return row(await client.from('organization_knowledge').select('id,title,body,kind,created_at')
+    .eq('organization_id', org).eq('id', itemId(req)).single());
+}));
+
+router.post('/:org/memory', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  await requireManager(client, org);
+  const item = z.object({ title: title(200), body: title(20_000),
+    kind: z.enum(['document', 'announcement']), visibility: z.enum(['team', 'managers']).default('team'),
+  }).strict().parse(req.body);
+  return row(await client.from('organization_knowledge').insert({ organization_id: org, ...item }).select('id').single());
+}, 201));
 
 router.post('/:org/invitations', endpoint(async (req, client) => {
   const org = organizationId(req);
@@ -198,7 +228,7 @@ router.post('/:org/members', endpoint(async (req, client) => {
     workspace: org, recipient: input.email.toLowerCase(), new_role: input.role,
   });
   if (result.error?.code === 'P0002') {
-    throw new HttpError(404, 'No verified FlowTask account has that email. Have the person sign up and confirm their email first.');
+    throw new HttpError(404, 'No verified RelayOps account has that email. Have the person sign up and confirm their email first.');
   }
   return { added: unwrap(result) };
 }));
@@ -252,9 +282,26 @@ router.post('/:org/meetings/:id/transcript', authorizeUpload, upload.single('fil
   if (req.file && /\.(txt|md|vtt|srt)$/i.test(req.file.originalname)) {
     try { transcript = new TextDecoder('utf-8', { fatal: true }).decode(req.file.buffer); }
     catch { throw new HttpError(400, 'Upload a UTF-8 text file.'); }
+  } else if (req.file && /\.pdf$/i.test(req.file.originalname)) {
+    const secret = process.env.ORG_AI_SHARED_SECRET;
+    if (!secret) throw new HttpError(503, 'PDF extraction requires ORG_AI_SHARED_SECRET on both APIs.');
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(req.file.buffer)], { type: 'application/pdf' }), filename!);
+    let response: globalThis.Response;
+    try {
+      response = await fetch(`${mlUrl()}/api/ml/workspace/extract-file`, {
+        method: 'POST', body: form, signal: AbortSignal.timeout(30_000), headers: { 'X-FlowTask-Workspace-Secret': secret },
+      });
+    } catch { throw new HttpError(502, 'The document extraction service is unavailable.'); }
+    const value = await response.json().catch(() => ({}));
+    if (!response.ok || typeof value.text !== 'string') {
+      throw new HttpError([400, 413].includes(response.status) ? response.status : 502,
+        typeof value.detail === 'string' ? value.detail : 'The PDF could not be read.');
+    }
+    transcript = value.text;
   } else if (req.file) {
     if (!/\.(mp3|wav|m4a|aac|ogg|webm|mp4)$/i.test(req.file.originalname)) {
-      throw new HttpError(400, 'Use TXT, Markdown, VTT, SRT, or a supported audio file.');
+      throw new HttpError(400, 'Use TXT, Markdown, VTT, SRT, PDF, or a supported audio file.');
     }
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(req.file.buffer)], { type: req.file.mimetype }), req.file.originalname);
@@ -286,9 +333,11 @@ router.post('/:org/meetings/:id/analyze', endpoint(async (req, client) => {
   const members = await directory(client, org);
   const accessible = members.filter((member) => current.visibility === 'team' || member.role !== 'member'
     || current.participants.includes(member.user_id));
+  const projects = await readWorkspaceRows<{ id: string; name: string }>((from, to) => client.from('organization_projects')
+    .select('id,name').eq('organization_id', org).eq('status', 'active').order('id').range(from, to));
   const generated = await callAI('analyze', { title: current.title, transcript: current.transcript, meeting_date: meetingDay(current.starts_at, current.timezone) });
   let analysis;
-  try { analysis = prepareAnalysis(generated, accessible, current.project_id); }
+  try { analysis = prepareAnalysis(generated, accessible, current.project_id, current.transcript, projects); }
   catch { throw new HttpError(502, 'Jerry returned an invalid meeting analysis. Try again.'); }
   return row(await client.rpc('workspace_save_analysis', {
     workspace: org, meeting, expected: current.analysis_version, source: current.transcript, filename: current.source_name, result: analysis,
@@ -296,9 +345,57 @@ router.post('/:org/meetings/:id/analyze', endpoint(async (req, client) => {
 }));
 
 router.post('/:org/meetings/:id/approve', endpoint(async (req, client) => {
+  const workspace = organizationId(req);
+  const meeting = itemId(req);
   const input = z.object({ version: uuid, items: z.array(reviewedTask).min(1).max(40) }).parse(req.body);
-  return unwrap(await client.rpc('workspace_approve_tasks', { workspace: organizationId(req), meeting: itemId(req), ...input }));
+  const execution = z.enum(['database', 'graftcode']).default('database').parse(req.query.execution);
+  const data = await getMeeting(client, workspace, meeting);
+  if (execution === 'database') {
+    const tasks = unwrap(await client.rpc('workspace_approve_tasks', { workspace, meeting, ...input })) as Record<string, unknown>[];
+    return tasks.map((task) => ({ ...task, execution: 'database' }));
+  }
+  await requireManager(client, workspace);
+  if (data.visibility !== 'team') {
+    throw new HttpError(400, 'Approve private meeting action items through the workspace database.');
+  }
+  if (input.items.length > 10) {
+    throw new HttpError(400, 'Graftcode supports up to 10 action items per approval. Approve a smaller batch or use the workspace database.');
+  }
+  try {
+    const gateway = await connectGateway();
+    try {
+      const tools = await discover(gateway);
+      const approve = [...tools.values()].find(({ tool }) => tool.split(/[.:/]/).at(-1) === 'createTasksFromApprovedActionItems');
+      if (!approve?.write) throw new AgentError('MEETING_APPROVAL_UNAVAILABLE', 'Restart Gateway with the current meeting receiver.');
+      const runId = randomUUID();
+      const tasks = await call(gateway, { userId: req.user!.id, accessToken: req.accessToken!, workspaceId: workspace }, runId, approve, {
+        meetingId: meeting, analysisVersion: input.version,
+        itemsJson: JSON.stringify(input.items.map((item) => ({ id: item.id, title: item.title, description: item.description,
+          assigneeId: item.user_id, dueDate: item.due_date ?? '', priority: item.priority, projectId: item.project_id ?? '' }))),
+      }, runId);
+      if (!Array.isArray(tasks)) throw new AgentError('MEETING_APPROVAL_UNAVAILABLE', 'Gateway returned an unexpected receipt.');
+      return tasks.map((task: Record<string, unknown>) => ({ ...task, execution: 'graftcode' }));
+    } finally { await gateway.close().catch(() => undefined); }
+  } catch (error) {
+    if (error instanceof AgentError && error.status === 503) {
+      throw new HttpError(503, `${error.message} You can also review and assign through the workspace database.`);
+    }
+    throw error;
+  }
 }, 201));
+
+router.get('/:org/meetings/:id/planning', endpoint(async (req, client) => {
+  const workspace = organizationId(req);
+  const meetingId = itemId(req);
+  await requireManager(client, workspace);
+  const gateway = await connectGateway();
+  try {
+    const tools = await discover(gateway);
+    const tool = [...tools.values()].find((item) => item.tool.split(/[.:/]/).at(-1) === 'getMeetingExecutionPlan');
+    if (!tool || tool.write) throw new AgentError('PLANNING_UNAVAILABLE', 'Restart Gateway with the current PlanningService.');
+    return call(gateway, { userId: req.user!.id, accessToken: req.accessToken!, workspaceId: workspace }, randomUUID(), tool, { meetingId }, null);
+  } finally { await gateway.close().catch(() => undefined); }
+}));
 
 router.post('/:org/tasks', endpoint(async (req, client) => row(await client.rpc('workspace_create_task', {
   workspace: organizationId(req), input: reviewedTask.omit({ id: true }).parse(req.body),
@@ -331,9 +428,7 @@ router.get('/:org/meetings/:id/follow-up', endpoint(async (req, client) => {
   return { previous, tasks, blockers, agenda: tasks.filter((task) => task.organization_stage !== 'done').map((task) => `Review ${task.title}`) };
 }));
 
-router.post('/:org/ask', endpoint(async (req, client) => {
-  const org = organizationId(req);
-  const question = title(1000).parse(req.body.question);
+async function askWorkspace(org: string, client: Client, userId: string, question: string) {
   await getRole(client, org);
   const [meetings, tasks, members] = await Promise.all([
     client.from('organization_meetings').select('id,title,starts_at,status,analysis').eq('organization_id', org).order('starts_at', { ascending: false }).limit(20),
@@ -342,7 +437,7 @@ router.post('/:org/ask', endpoint(async (req, client) => {
   ]);
   const names = new Map(members.map((member) => [member.user_id, member.name || member.email]));
   const now = new Date().toISOString();
-  const identity = names.get(req.user!.id) ?? 'the signed-in member';
+  const identity = names.get(userId) ?? 'the signed-in member';
   const records = [
     ...(unwrap(meetings) ?? []).map((meeting) => ({
       id: meeting.id, title: meeting.title, starts_at: meeting.starts_at, status: meeting.status,
@@ -354,13 +449,52 @@ router.post('/:org/ask', endpoint(async (req, client) => {
       overdue: task.organization_stage !== 'done' && !!task.due_date && task.due_date < now,
     })),
   ];
-  if (!records.length) return { answer: 'There are no visible meetings or tasks in this workspace yet.', source_ids: [] };
+  if (!records.length) return { answer: 'There are no visible meetings or tasks in this workspace yet.', source_ids: [], used: [] };
   const value = await callAI('ask', { question: `Current date and time: ${now}. Signed-in member: ${identity}. Question: ${question}`.slice(0, 1000), records });
   const validated = answerSchema.safeParse(value);
   if (!validated.success || validated.data.source_ids.some((id) => !records.some((record) => record.id === id))) {
     throw new HttpError(502, 'Jerry could not verify the answer against workspace records.');
   }
-  return { ...validated.data, sources: records.filter((record) => validated.data.source_ids.includes(record.id)).map(({ id, title }) => ({ id, title })) };
+  return { ...validated.data, used: records.map(({ id }) => id),
+    sources: records.filter((record) => validated.data.source_ids.includes(record.id)).map(({ id, title }) => ({ id, title })) };
+}
+
+router.post('/:org/ask', endpoint(async (req, client) => {
+  const { used: _used, ...answer } = await askWorkspace(organizationId(req), client, req.user!.id, title(1000).parse(req.body.question));
+  return answer;
+}));
+
+router.get('/:org/briefings', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  await getRole(client, org);
+  const reports = unwrap(await client.from('organization_briefings').select('id,cadence,period_start,answer,created_at')
+    .eq('organization_id', org).order('created_at', { ascending: false }).limit(12));
+  return { reports, automatic: process.env.RELAYOPS_AUTO_BRIEFINGS === 'true' };
+}));
+
+const briefingRuns = new Map<string, Promise<unknown>>();
+router.put('/:org/briefings/:cadence', endpoint(async (req, client) => {
+  const org = organizationId(req);
+  await getRole(client, org);
+  const cadence = z.enum(['daily', 'weekly']).parse(req.params.cadence);
+  const day = new Date();
+  if (cadence === 'weekly') day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+  const period = day.toISOString().slice(0, 10);
+  const user = req.user!.id;
+  const key = `${org}:${user}:${cadence}:${period}`;
+  const previous = briefingRuns.get(key);
+  if (previous) return previous;
+  const run = (async () => {
+    const saved = unwrap(await client.from('organization_briefings').select('id,cadence,period_start,answer,created_at')
+      .eq('organization_id', org).eq('cadence', cadence).eq('period_start', period).maybeSingle());
+    if (saved) return saved;
+    const question = `Prepare a ${cadence} briefing for the period beginning ${period}. Summarize visible progress in the period, open meeting commitments, upcoming deadlines and blockers. Use only the provided records.`;
+    const answer = await askWorkspace(org, client, user, question);
+    return row(await client.rpc('relayops_save_briefing', { workspace: org, frequency: cadence,
+      period, summary: answer.answer, sources: answer.used }));
+  })();
+  briefingRuns.set(key, run);
+  try { return await run; } finally { briefingRuns.delete(key); }
 }));
 
 router.use((failure: unknown, _req: Request, res: Response, next: NextFunction) => {

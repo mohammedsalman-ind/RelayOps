@@ -9,6 +9,7 @@
     "build:graftcode": "tsc -p tsconfig.graftcode.json",
     "gateway": "node --env-file-if-exists=.env scripts/start-gateway.mjs",
     "verify:graftcode": "node --env-file-if-exists=.env scripts/verify-gateway.mjs",
+    "demo:seed": "node --env-file-if-exists=.env scripts/seed-relayops.mjs",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/"

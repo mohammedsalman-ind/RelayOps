@@ -6,6 +6,9 @@ import { Empty, Feedback } from './WorkspaceFeedback';
 import { dateLabel, jsonForm, localInput, messageFor, metricCounts, taskForm, toIso, useAction, type WorkspaceProps } from './workspaceState';
 import { TaskFields } from './WorkspaceTasks';
 
+type ApprovalExecution = 'graftcode' | 'database';
+type WorkloadReview = { id: string; assignee_id: string | null; open: number | null; overdue: number | null };
+
 function MeetingForm({ data, busy, meeting, save }: {
   data: WorkspaceSnapshot;
   busy: boolean;
@@ -119,9 +122,14 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
   const [meeting, setMeeting] = useState<MeetingDetail>();
   const [error, setError] = useState('');
   const [followUp, setFollowUp] = useState<FollowUp>();
+  const [approvalTarget, setApprovalTarget] = useState<string>();
+  const [approvalExecutions, setApprovalExecutions] = useState<Record<string, ApprovalExecution>>({});
+  const [workloadReview, setWorkloadReview] = useState<{ version: string | null; items: WorkloadReview[] }>();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const action = useAction();
+  const approval = useAction();
+  const planning = useAction();
   const base = `/${data.organization.id}/meetings/${meetingId}`;
   const listPath = `/workspaces/${data.organization.id}/meetings`;
   const detailPath = `${listPath}/${meetingId}`;
@@ -135,9 +143,13 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
   const canManage = data.role !== 'member';
   const project = data.projects.find((item) => item.id === meeting.project_id);
   const approved = new Set(data.tasks.filter((task) => task.organization_meeting_id === meetingId).map((task) => task.organization_action_key));
+  for (const itemId of Object.keys(approvalExecutions)) approved.add(itemId);
+  const reviewItems = meeting.visibility === 'team' && workloadReview?.version === meeting.analysis_version ? workloadReview?.items : undefined;
+  const workloadByItem = new Map(reviewItems?.map((item) => [item.id, item]));
   const attendees = data.members.filter((member) => meeting.participants.includes(member.user_id));
   const updateMeeting = async (path: string, method: string, input?: unknown) => {
     setMeeting(await workspaceRequest<MeetingDetail>(base + path, method, input));
+    setWorkloadReview(undefined);
     await refresh();
   };
   if (canManage && params.get('edit') === '1') return <>
@@ -178,10 +190,10 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
           const form = new FormData(event.currentTarget);
           void action.run(() => updateMeeting('/transcript', 'POST', form), 'Meeting source saved');
         }}>
-          <label>Transcript or audio file<input name="file" type="file" required accept=".txt,.md,.vtt,.srt,.mp3,.wav,.m4a,.aac,.ogg,.webm,.mp4" /></label>
-          <button disabled={action.busy}>Upload meeting source</button>
+          <label>Transcript, text-based PDF, or audio<input name="file" type="file" required accept=".txt,.md,.vtt,.srt,.pdf,.mp3,.wav,.m4a,.aac,.ogg,.webm,.mp4" /></label>
+          <button disabled={action.busy || approval.busy}>Upload meeting source</button>
         </form>
-        {meeting.transcript && <button className="ws-spaced" disabled={action.busy} onClick={() => {
+        {meeting.transcript && <button className="ws-spaced" disabled={action.busy || approval.busy} onClick={() => {
           if (meeting.analysis && !window.confirm('Replace the current analysis and its unapproved action items?')) return;
           void action.run(() => updateMeeting('/analyze', 'POST'), 'Analysis ready for review');
         }}>{meeting.analysis ? 'Run analysis again' : 'Analyze with Jerry'}</button>}
@@ -190,15 +202,39 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
     {meeting.analysis && <section className="ws-card"><h2>Jerry’s meeting summary</h2>
       <p className="ws-pre">{meeting.analysis.overview}</p>
       {([{ label: 'Discussion points', notes: meeting.analysis.discussion }, { label: 'Decisions', notes: meeting.analysis.decisions },
-        { label: 'Blockers', notes: meeting.analysis.blockers }, { label: 'Next steps', notes: meeting.analysis.next_steps }]).map(({ label, notes }) =>
-        <div key={label}><h3>{label}</h3>{notes.length
+        { label: 'Blockers', notes: meeting.analysis.blockers }, { label: 'Next steps', notes: meeting.analysis.next_steps },
+        { label: 'Unresolved questions', notes: meeting.analysis.unresolved_questions }, { label: 'Requested follow-ups', notes: meeting.analysis.follow_ups }]
+        .filter(({ notes }) => notes !== undefined)).map(({ label, notes }) =>
+        <div key={label}><h3>{label}</h3>{notes?.length
           ? <ul className="ws-notes">{notes.map((note, index) => <li key={index}>{note.text}<details><summary>Source quote</summary><blockquote>{note.evidence}</blockquote></details></li>)}</ul>
           : <Empty>None recorded.</Empty>}</div>)}
-      <h3>Action items</h3>
+      <div className="ws-row"><h3>Action items</h3>
+        {canManage && meeting.visibility === 'team' && meeting.analysis.action_items.some((item) => !approved.has(item.id)) &&
+          <button className="ws-quiet" type="button" disabled={action.busy || approval.busy || planning.busy} onClick={() => {
+            void planning.run(async () => {
+              setWorkloadReview(undefined);
+              const items = await workspaceRequest<WorkloadReview[]>(base + '/planning');
+              setWorkloadReview({ version: meeting.analysis_version, items });
+            });
+          }}>Review workload via Graftcode</button>}
+      </div>
+      <Feedback {...planning} />
+      {reviewItems && <p role="status">Graftcode workload loaded for the suggested assignees.</p>}
       {!meeting.analysis.action_items.length && <Empty>Jerry found no supported action items.</Empty>}
       {meeting.analysis.action_items.map((item) => <ActionReview key={item.id} item={item} meeting={meeting} data={data}
-        approved={approved.has(item.id)} busy={action.busy} approve={(values) => {
-          void action.run(async () => { await workspaceRequest(base + '/approve', 'POST', { version: meeting.analysis_version, items: [values] }); await refresh(); }, 'Action item approved and assigned');
+        approved={approved.has(item.id)} busy={action.busy || approval.busy || planning.busy}
+        execution={approvalExecutions[item.id]}
+        workload={workloadByItem.get(item.id)}
+        error={approvalTarget === item.id ? approval.error : ''}
+        approve={(values, execution) => {
+          setApprovalTarget(item.id);
+          void approval.run(async () => {
+            const path = `${base}/approve?execution=${execution}`;
+            const [receipt] = await workspaceRequest<{ execution: ApprovalExecution }[]>(path, 'POST', { version: meeting.analysis_version, items: [values] });
+            if (receipt) setApprovalExecutions((current) => ({ ...current, [item.id]: receipt.execution }));
+            setWorkloadReview(undefined);
+            await refresh();
+          }, 'Action item approved and assigned');
         }} />)}
     </section>}
     <section className="ws-card"><h2>Meeting follow-up</h2>
@@ -208,25 +244,48 @@ export function MeetingDetailView({ data, refresh, meetingId }: WorkspaceProps &
   </>;
 }
 
-function ActionReview({ item, meeting, data, approved, busy, approve }: {
+function ActionReview({ item, meeting, data, approved, busy, execution, workload, error, approve }: {
   item: ActionItem; meeting: MeetingDetail; data: WorkspaceSnapshot; approved: boolean; busy: boolean;
-  approve: (values: ReturnType<typeof taskForm> & { id: string }) => void;
+  execution?: ApprovalExecution;
+  workload?: WorkloadReview;
+  error: string;
+  approve: (values: ReturnType<typeof taskForm> & { id: string }, execution: ApprovalExecution) => void;
 }) {
   const members = data.members.filter((member) => meeting.visibility === 'team' || member.role !== 'member' || meeting.participants.includes(member.user_id));
-  return <details className="ws-review"><summary>{item.title}{approved ? ' · Approved' : ''}</summary>
+  const assignee = members.find((member) => member.user_id === item.assignee_id);
+  const privateMeeting = meeting.visibility !== 'team';
+  const dueDate = item.suggested_due_day && new Date(`${item.suggested_due_day}T23:59`);
+  const suggestion = dueDate && Number.isFinite(dueDate.getTime()) ? dueDate.toISOString() : null;
+  const outcome = execution === 'graftcode' ? 'Confirmed via Graftcode' : execution === 'database' ? 'Confirmed via workspace database' : 'Approved';
+  return <details className="ws-review"><summary>{item.title}{approved ? ` · ${outcome}` : ''}</summary>
     <p>{item.description}</p>
     <blockquote>{item.evidence}</blockquote>
-    <p>Assignee mention · {item.assignee_text ?? 'Unspecified'} · {item.match === 'matched' ? 'Member matched' : 'Review required'}</p>
-    <p>Deadline mention · {item.deadline_text ?? 'Unspecified'}{item.suggested_due_day ? ` · Suggested date ${item.suggested_due_day}` : ' · Review required'}</p>
+    <p>{assignee ? `Suggested assignee · ${assignee.name || assignee.email}`
+      : item.match === 'ambiguous' ? 'Who did the speaker mean? Select the correct assignee before approving.'
+        : 'Select an assignee before approving.'}</p>
+    {!approved && assignee && workload?.assignee_id === assignee.user_id && workload.open !== null && workload.overdue !== null &&
+      <p>Suggested assignee workload · {workload.open} open · {workload.overdue} overdue</p>}
+    {item.assignee_evidence && <details><summary>Assignee context{item.assignee_reference ? ` · “${item.assignee_reference}”` : ''}</summary>
+      <blockquote>{item.assignee_evidence}</blockquote></details>}
+    <p>Deadline mention · {item.deadline_text ?? 'Unspecified'}{suggestion ? ` · Suggested date ${item.suggested_due_day} at 23:59 local time` : ' · Review required'}</p>
+    {!!item.dependencies?.length && <><h4>Suggested dependencies</h4><ul className="ws-notes">{item.dependencies.map((dependency, index) =>
+      <li key={index}>{dependency.text}<details><summary>Source quote</summary><blockquote>{dependency.evidence}</blockquote></details></li>)}</ul></>}
     {!approved && data.role !== 'member' && <form className="ws-form" onSubmit={(event) => {
       event.preventDefault();
-      if (window.confirm('Create and assign this reviewed task?')) approve({ id: item.id, ...taskForm(event) });
+      const database = privateMeeting || (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'database';
+      const route = database ? 'the workspace database' : 'Graftcode';
+      if (window.confirm(`Create and assign this reviewed task via ${route}?`)) {
+        approve({ id: item.id, ...taskForm(event) }, database ? 'database' : 'graftcode');
+      }
     }}>
       <TaskFields members={members} projects={data.projects} defaults={{
-        title: item.title, description: item.description, user_id: item.assignee_id ?? undefined,
-        priority: item.priority ?? undefined, project_id: item.suggested_project_id,
+        title: item.title, description: item.description, user_id: assignee?.user_id,
+        priority: item.priority ?? undefined, project_id: item.suggested_project_id, due_date: suggestion,
       }} />
-      <button disabled={busy}>Approve and assign</button>
+      <div className="ws-inline"><button disabled={busy}>{privateMeeting ? 'Assign via workspace database' : 'Approve and assign'}</button>
+        {!privateMeeting && /workspace database/i.test(error) &&
+          <button className="ws-quiet" disabled={busy} type="submit" value="database">Assign via workspace database</button>}</div>
+      <Feedback error={error} />
     </form>}
   </details>;
 }
@@ -240,5 +299,7 @@ function FollowUpView({ data }: { data: FollowUp }) {
     {!!data.tasks.length && <ul>{data.tasks.map((task) => <li key={task.id}>{task.title} · {task.organization_stage.replaceAll('_', ' ')}</li>)}</ul>}
     {!!data.blockers.length && <><h3>Reported blockers</h3><ul>{data.blockers.map((blocker, index) => <li key={index}>{blocker.body}</li>)}</ul></>}
     {!!data.agenda.length && <><h3>Suggested agenda</h3><ul>{data.agenda.map((item, index) => <li key={index}>{item}</li>)}</ul></>}
+    {!!data.previous.analysis?.follow_ups?.length && <><h3>Previously requested follow-ups</h3><ul className="ws-notes">{data.previous.analysis.follow_ups.map((note, index) =>
+      <li key={index}>{note.text}<details><summary>Source quote</summary><blockquote>{note.evidence}</blockquote></details></li>)}</ul></>}
   </div>;
 }

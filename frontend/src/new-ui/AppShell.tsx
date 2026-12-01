@@ -73,7 +73,7 @@ export function AppShell() {
         <View style={styles.sidebar}>
           <View style={styles.brand}>
             <View style={styles.brandMark}><Ionicons name="flash" size={19} color={colors.derived.onAccent} /></View>
-            <AppText variant="heading" style={styles.brandName}>FlowTask</AppText>
+            <AppText variant="heading" style={styles.brandName}>RelayOps</AppText>
           </View>
           <AppText variant="micro" style={styles.navLabel}>YOUR DAY</AppText>
           <View style={styles.navList}>
@@ -91,7 +91,7 @@ export function AppShell() {
             <View style={styles.userChip}>
               <View style={styles.avatar}><AppText variant="caption" style={styles.avatarText}>{(user?.name || user?.email || 'F').slice(0, 1).toUpperCase()}</AppText></View>
               <View style={styles.userText}>
-                <AppText variant="subtitle" style={styles.userName} numberOfLines={1}>{user?.name || 'FlowTask user'}</AppText>
+                <AppText variant="subtitle" style={styles.userName} numberOfLines={1}>{user?.name || 'RelayOps user'}</AppText>
                 <AppText variant="caption" style={styles.userEmail} numberOfLines={1}>{user?.email || ''}</AppText>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => void logout()}>
@@ -107,7 +107,7 @@ export function AppShell() {
           <View style={styles.workspaceHeaderGroup}>
             {compact ? <>
               <View style={styles.brandMark}><Ionicons name="flash" size={17} color={colors.derived.onAccent} /></View>
-              <AppText variant={narrow ? 'subtitle' : 'heading'} style={styles.brandName}>FlowTask</AppText>
+              <AppText variant={narrow ? 'subtitle' : 'heading'} style={styles.brandName}>RelayOps</AppText>
             </> : <AppText variant="subtitle" style={styles.navText}>
               {organizationJerry ? 'Organization workspace' : 'Personal workspace'}
             </AppText>}

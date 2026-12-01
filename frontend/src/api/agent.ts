@@ -31,7 +31,7 @@ export async function agentRequest<T>(path: string, method = 'GET', data?: unkno
     return response.data.data;
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      throw new Error(error.response?.data?.error ?? 'Could not reach the FlowTask agent API.');
+      throw new Error(error.response?.data?.error ?? 'Could not reach the RelayOps agent API.');
     }
     throw error;
   }

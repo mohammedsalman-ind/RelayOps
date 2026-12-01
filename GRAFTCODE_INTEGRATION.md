@@ -1,6 +1,8 @@
-# FlowTask Graftcode integration
+# RelayOps Graftcode integration
 
-FlowTask is entered in **PS11 — AI Agents & MCP**. The sponsored execution path is the web Jerry agent. Task reads, workspace analysis, and reviewed task writes go through Graftcode MCP to public static receiver methods. Gateway performs exposure and schema discovery automatically. The control panel observes calls made by this application.
+RelayOps is entered in **PS11 — AI Agents & MCP**. The sponsored execution path is the web Jerry agent. Task reads, workspace analysis, and reviewed task writes go through Graftcode MCP to public static receiver methods. Gateway performs exposure and schema discovery automatically. The control panel observes calls made by this application.
+
+The web meeting review now also calls Gateway directly after a manager opens the planning preview or confirms a team-visible assignment. `PlanningService.getMeetingExecutionPlan` reads the current draft and member workload. `MeetingService.createTasksFromApprovedActionItems` writes reviewed task fields through the user-scoped, retry-safe approval RPC. Each confirmed assignment sends an in-app notification and updates the project’s task counts. Receipts distinguish Graftcode from the direct database path used by private meetings, legacy mobile, unconfigured local installs, or an explicit fallback. [Gateway MCP exposure](https://docs.graftcode.com/how-to-guides/expose-receiver-methods-for-mcp), [Graftcode quick start](https://docs.graftcode.com/quick-start)
 
 ## Implementation map
 
@@ -24,11 +26,14 @@ Each public receiver is a business method. The Gateway emits the tool definition
 | [TaskService](backend/node-api/src/graftcode-services/tasks.ts) | `getTasks`, `getTaskDetails`, `getOverdueTasks`, `getHighPriorityTasks`, `getBlockedTasks` | `createTask`, `updateTask` (stage), `completeTask`, `rescheduleTask`, `assignTask` |
 | [WorkspaceService](backend/node-api/src/graftcode-services/workspaces.ts) | `getWorkspaces`, `getWorkspaceMembers`, `getWorkspaceProjects`, `getProjectProgress`, `getMemberWorkload`, `getPendingAssignments` | — |
 | [MeetingService](backend/node-api/src/graftcode-services/meetings.ts) | `getLatestMeeting`, `getMeetingDetails`, `getMeetingActionItems`, `getMeetingDecisions` | `createTasksFromApprovedActionItems` |
-| [PlanningService](backend/node-api/src/graftcode-services/planning.ts) | `detectScheduleConflicts`, `getAvailableTimeSlots`, `generateScheduleProposal`, `identifyDeadlineRisks`, `generateWorkloadProposal` | — |
+| [PlanningService](backend/node-api/src/graftcode-services/planning.ts) | `getMeetingExecutionPlan`, `detectScheduleConflicts`, `getAvailableTimeSlots`, `generateScheduleProposal`, `identifyDeadlineRisks`, `generateWorkloadProposal` | — |
 | [AnalyticsService](backend/node-api/src/graftcode-services/analytics.ts) | `getProductivitySummary`, `getProjectHealth`, `getTeamPerformance`, `getTaskCompletionStats`, `identifyProjectBottlenecks` | — |
 | [NotificationService](backend/node-api/src/graftcode-services/notifications.ts) | `getNotifications` | `markNotificationRead` |
+| [OrganizationService](backend/node-api/src/graftcode-services/organization.ts) | `getOrganizationMemory` | — |
+| [ProjectService](backend/node-api/src/graftcode-services/organization.ts) | — | `createProject` |
+| [SchedulingService](backend/node-api/src/graftcode-services/organization.ts) | — | `createMeeting` |
 
-Assigning workspace tasks and approving meeting tasks generate in-app notifications inside the same transaction. The current contract has no separate arbitrary notification sender. Project bottlenecks use explicit blocked stages and high-priority overdue tasks. Planning uses due dates and recorded meeting starts. The data model has no task dependency graph, working hours, or event duration feed. Slot and workload suggestions describe their data limits.
+Assigning workspace tasks and approving meeting tasks generate in-app notifications inside the same transaction. Project bottlenecks use blocked stages and high-priority overdue tasks. Calendar suggestions use recorded deadlines and meeting starts. RelayOps stores task dependencies, estimated effort and optional weekly capacity, while calendar proposals use recorded start times as their scheduling inputs.
 
 ## Existing operations and migration scope
 
@@ -41,7 +46,7 @@ Assigning workspace tasks and approving meeting tasks generate in-app notificati
 | `/api/notifications` | Personal notifications and existing reminder generation | RLS-scoped read and mark-read for the selected account or workspace |
 | `/api/ai/parse`, `/api/workspaces/:org/ask` | Legacy mobile and API callers | The web Jerry tab and workspace question entry point use `/api/agent` and MCP for business operations |
 
-The Project Manager, Meeting-to-Execution, Daily Standup, Deadline Crisis, and Personal Planning prompts share the same discovery and execution path. For project management, use a manager or admin account to see team task counts and redistribute work. A regular member sees their authorized task slice. For meetings, use a team-visible meeting with analysis saved by the existing meeting assistant. Approve through Jerry to convert the items through the Gateway. Repeated approvals of the same meeting item use the existing source item ID and unique index.
+The Project Manager, Meeting-to-Execution, Daily Standup, Deadline Crisis, and Personal Planning prompts share the same discovery and execution path. For project management, use a manager or admin account to see team task counts and redistribute work. A regular member sees their authorized task slice. For meetings, use a team-visible meeting with saved analysis. From the meeting page, **Review workload via Graftcode** reads the suggested assignees' task counts through PlanningService. **Approve and assign** sends the reviewed item through MeetingService. If Gateway is unavailable, a separate button lets the reviewer choose the workspace database. Private meetings use the workspace database. Repeated approvals of the same meeting item use the existing source item ID and unique index.
 
 ## Verification
 
@@ -51,14 +56,15 @@ The contract check uses the official MCP SDK against the native Gateway binary, 
 
 | Check | Observed result |
 | --- | --- |
-| Native Graftcode Gateway 1.5.1 | Loaded the receiver contract and announced all 33 methods across six classes |
+| Native Graftcode Gateway 1.5.1 | Loaded the receiver contract and announced all 37 methods across nine classes |
 | Graftcode Vision | The published receiver tree displayed `WorkspaceService.getProjectProgress` in Chromium |
 | MCP authorization and availability | A real call reached the receiver and returned `UNAUTHORIZED` for an invalid ticket. Stopping Gateway returned `GATEWAY_UNAVAILABLE`. Restart restored discovery and invocation. |
 | Local Supabase | The workspace task creation check read a persisted row, returned the same ID on retry, and found one assignment notification. Meeting conversion produced one linked task after repeated calls. `getBlockedTasks` returned that task after a stage change. |
-| PostgreSQL regression | The workspace SQL assertions passed against the local Supabase database with migrations 012 and 013 |
+| PostgreSQL regression | Migrations 017 and 018 applied to disposable local Supabase. The workspace SQL assertions passed, including repeat meeting approval and assignment-notification deduplication. |
 | Approval orchestration | An authenticated app test supplied deterministic Gemini decisions. The live Gateway recorded two reads, waited for approval, applied one write, and returned the same receipt on retry. |
 | Generated npm and Hypertube | The free test Gateway published `@graft/npm-flowtask-receivers@1.0.0`. The installed client read project progress with an app-issued credential. PlanningService retrieved actual workload through both an independently hosted WorkspaceService Gateway and the same receiver in memory. |
 | Browser and application checks | Chromium rendered real project progress over the generated Graft WebSocket and showed live MCP discovery in the Control Center. API, receiver, and web builds, workspace typechecks and lint, and both Node workspace analysis tests passed. |
+| Meeting review regression | Chromium fixture responses verified workload counts, an explicit database retry after a Gateway failure, and direct database approval for private meetings. The Node route test verified that Graftcode approval errors leave the database untouched. |
 | Existing Python checks | 558 passed. The existing mobile morning-notification test still expects a `MORNING_HOUR` constant. |
 
 The local verification used isolated test data. Live Gemini planning and project-backed publication require the hackathon Portal key and a Gemini API key. The local database test called the real Gateway methods directly, so it verifies persistence independently of the Gemini planning and review UI.
@@ -105,7 +111,7 @@ Graftcode distinguishes the Portal project key, package registry, execution host
 
 1. Set `FLOWTASK_GRAFT_BROWSER_ENABLED=true` in `backend/node-api/.env`.
 2. Set `VITE_FLOWTASK_GRAFT_WS_URL=ws://127.0.0.1:8088/ws` in `frontend/.env` for the default local Gateway. Use the actual runtime host from Vision for other deployments. Remote clients use `wss://`.
-3. Restart the Node API and web app. Sign in, open **Workspace → Projects**, and click **Load progress via Graftcode**. The authorization request uses the existing FlowTask session, and the generated npm method performs the progress read over Hypertube.
+3. Restart the Node API and web app. Sign in, open **Workspace → Projects**, and click **Load progress via Graftcode**. The authorization request uses the existing RelayOps session, and the generated npm method performs the progress read over Hypertube.
 4. Restart the web app with the Graft option unset to use the existing project snapshot view. A configured progress call reports Gateway errors directly.
 
 ### PlanningService → generated WorkspaceService
@@ -118,7 +124,7 @@ npm run gateway --workspace backend/node-api -- --workspace-receiver
 
 Set `FLOWTASK_WORKLOAD_GRAFT_HOST=ws://127.0.0.1:8094/ws` for the main Gateway and restart it. Jerry can then use `generateWorkloadProposal`, which reads member workload through the generated package on the second Gateway. A confirmed read appears in the Control Center as a receiver Graft call.
 
-To use the same receiver in process, set `FLOWTASK_WORKLOAD_GRAFT_HOST=inmemory` and `FLOWTASK_WORKLOAD_GRAFT_MODULE` to the absolute path of `backend/node-api/graftcode-services/package.json`. Restart the main Gateway. Its generated runtime initializes from `GraftConfig` on the first call. The latest execution mode in the Control Center comes from a confirmed call. Gateway 1.5.1 with Hypertube 3.2.1 returned an empty response in stateless mode for these Node promise results. FlowTask uses `GraftConfig.stateless = false` for the generated paths.
+To use the same receiver in process, set `FLOWTASK_WORKLOAD_GRAFT_HOST=inmemory` and `FLOWTASK_WORKLOAD_GRAFT_MODULE` to the absolute path of `backend/node-api/graftcode-services/package.json`. Restart the main Gateway. Its generated runtime initializes from `GraftConfig` on the first call. The latest execution mode in the Control Center comes from a confirmed call. Gateway 1.5.1 with Hypertube 3.2.1 returned an empty response in stateless mode for these Node promise results. RelayOps uses `GraftConfig.stateless = false` for the generated paths.
 
 Set `FLOWTASK_VERIFY_PROJECT_ID` and `FLOWTASK_VERIFY_GRAFT_WS_URL` in addition to the live read verification settings, then run the check below. It uses a credential from the actual app API and the installed generated dependency. To check the in-memory workload path, set `FLOWTASK_VERIFY_WORKLOAD_MODE=inmemory` after changing the Gateway configuration.
 

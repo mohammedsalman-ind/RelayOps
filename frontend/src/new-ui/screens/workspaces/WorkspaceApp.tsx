@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
+import { Bell, BookOpen, CalendarDays, ChartNoAxesColumn, CircleCheck, GitBranch, LayoutDashboard, Moon, Search, Settings, Sparkles, Sun, Users, Video, Workflow } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Invitation, Membership, Organization, WorkspaceSnapshot } from '../../../../../shared/types/workspace';
 import { workspaceChangesChannel, workspaceRequest } from '../../../api/workspaces';
@@ -10,10 +11,17 @@ import { MeetingDetailView, MeetingsPanel } from './WorkspaceMeetings';
 import { ProjectsPanel, TasksPanel, InsightsPanel } from './WorkspaceTasks';
 import { Empty, Feedback } from './WorkspaceFeedback';
 import { WorkspaceSwitcher } from './WorkspaceEntry';
+import { BriefingsPanel, KnowledgePanel, OrganizationInsights, WorkspaceCalendar } from './WorkspaceResources';
+import { DepartmentPanel, MemberProfilesPanel, ProjectDetailsPanel } from './WorkspaceOperations';
 import { dateLabel, jsonForm, memberName, messageFor, metricCounts, overdue, useAction, type WorkspaceProps } from './workspaceState';
 import './workspace.css';
 
-const pages = ['Overview', 'Meetings', 'Tasks', 'Projects', 'Members', 'Insights', 'Settings'] as const;
+const pages = [
+  ['Overview', '', LayoutDashboard], ['My Tasks', '/my-tasks', CircleCheck], ['Team Tasks', '/tasks', GitBranch],
+  ['Members', '/members', Users], ['Departments', '/departments', Workflow], ['Projects', '/projects', GitBranch],
+  ['Meetings', '/meetings', Video], ['Calendar', '/calendar', CalendarDays], ['Knowledge Base', '/knowledge', BookOpen],
+  ['Analytics', '/insights', ChartNoAxesColumn], ['Notifications', '/notifications', Bell], ['Settings', '/settings', Settings],
+] as const;
 function OrganizationForm({ item, save, busy }: {
   item?: Organization;
   save: (values: Pick<Organization, 'name' | 'description' | 'logo_url'>) => void;
@@ -46,7 +54,7 @@ export function WorkspacePicker() {
     setInvitations(inbox);
   };
   useEffect(() => { void read().catch((error) => setLoadError(messageFor(error))).finally(() => setLoading(false)); }, []);
-  return <div className="ws-shell"><main className="ws-content ws-picker">
+  return <div className="ws-shell" data-theme={localStorage.getItem('relayops-theme') ?? 'light'}><main className="ws-content ws-picker">
     <header className="ws-page-head">
       <h1>Organization workspaces</h1>
       <div className="ws-page-actions"><WorkspaceSwitcher /></div>
@@ -82,7 +90,7 @@ export function JoinWorkspace() {
   const authenticated = useAuthStore((state) => state.isAuthenticated);
   const navigate = useNavigate();
   const action = useAction();
-  if (!/^[0-9a-f]{64}$/.test(token)) return <main className="ws-content"><h1>Invalid invitation</h1><Link to="/">Return to FlowTask</Link></main>;
+  if (!/^[0-9a-f]{64}$/.test(token)) return <main className="ws-content"><h1>Invalid invitation</h1><Link to="/">Return to RelayOps</Link></main>;
   if (!authenticated) return <div className="flow-introduction"><div><p className="ws-join-note">Sign in with the email that received the invitation.</p><Auth initialMode="login" successHref={`/join/${token}`} /></div></div>;
   return <div className="ws-shell"><main className="ws-content ws-picker"><h1>Organization invitation</h1>
     <p>Accept to join the workspace with this account.</p>
@@ -103,6 +111,18 @@ export function WorkspaceApp() {
   activeOrg.current = org;
   const [loaded, setLoaded] = useState<{ key: string; snapshot: WorkspaceSnapshot }>();
   const [loadError, setLoadError] = useState<{ key: string; message: string }>();
+  const [theme, setTheme] = useState(() => localStorage.getItem('relayops-theme') ?? 'light');
+  const palette = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    const openSearch = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      if (!palette.current?.open) palette.current?.showModal();
+    };
+    window.addEventListener('keydown', openSearch);
+    return () => window.removeEventListener('keydown', openSearch);
+  }, []);
   const refresh = useCallback(async () => {
     const id = ++requestNumber.current;
     const ownsResult = () => activeOrg.current === org && requestNumber.current === id;
@@ -125,35 +145,58 @@ export function WorkspaceApp() {
   }, [org, refresh]);
   const data = loaded?.key === org ? loaded.snapshot : undefined;
   const error = loadError?.key === org ? loadError.message : undefined;
-  const page = pages.find((item) => item.toLowerCase() === section) ?? 'Overview';
+  const page = pages.find(([, path]) => path === `/${section}`)?.[0] ?? 'Overview';
   const base = `/workspaces/${org}`;
-  return <div className="ws-shell">
+  return <div className="ws-shell" data-theme={theme}>
     <aside className="ws-side">
-      <Link to="/workspaces" className="ws-brand">FlowTask</Link>
-      <div className="ws-org">{data?.organization.logo_url?.startsWith('https://') && <img alt="" referrerPolicy="no-referrer" src={data.organization.logo_url} />}
-        <strong>{data?.organization.name ?? 'Organization'}</strong>
-      </div>
-      <nav aria-label="Organization">{pages.map((item) => <NavLink end={item === 'Overview'} key={item}
-        to={item === 'Overview' ? base : `${base}/${item.toLowerCase()}`}>{item}</NavLink>)}</nav>
-      <div className="ws-switch"><Link to={`/jerry?workspace=${org}`}>Ask Jerry</Link><Link to="/workspaces">All organizations</Link></div>
+      <Link to="/workspaces" className="ws-brand"><span className="ws-brand-mark"><Workflow size={18} /></span>RelayOps</Link>
+      <Link to="/workspaces" className="ws-org" aria-label="Switch organization">{data?.organization.logo_url?.startsWith('https://') && <img alt="" referrerPolicy="no-referrer" src={data.organization.logo_url} />}
+        <strong>{data?.organization.name ?? 'Organization'}</strong><span aria-hidden="true">⌄</span>
+      </Link>
+      <nav aria-label="Organization">{pages.map(([label, path, Icon]) => <NavLink end={!path} key={label} to={base + path}>
+        <Icon size={16} aria-hidden="true" />{label}</NavLink>)}
+        <Link to={`/jerry?workspace=${org}`}><Sparkles size={16} aria-hidden="true" />AI Assistant</Link>
+      </nav>
+      <div className="ws-switch"><Link to="/workspaces">All organizations</Link><Link to="/today">My Workspace</Link></div>
     </aside>
     <main className="ws-content">
       <header className="ws-page-head"><div><p>{data?.organization.name ?? 'Workspace'}</p><h1>{page}</h1></div>
         <div className="ws-page-actions">
-          {data && <span className="ws-tag">{data.role}</span>}
+          <button type="button" className="ws-quiet" onClick={() => palette.current?.showModal()}><Search size={16} aria-hidden="true" /> <span>Search</span><kbd>Ctrl K</kbd></button>
+          <button type="button" className="ws-quiet" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={() => {
+            const next = theme === 'dark' ? 'light' : 'dark';
+            setTheme(next); localStorage.setItem('relayops-theme', next);
+          }}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
           <WorkspaceSwitcher />
         </div>
       </header>
-      {!data && <Feedback busy={!error} error={error} />}
+      <dialog ref={palette} className="ws-palette" aria-label="Search and navigate">
+        <form className="ws-form" onSubmit={(event) => {
+          event.preventDefault();
+          const q = String(jsonForm(event).q || '').trim();
+          palette.current?.close();
+          navigate(`${base}/knowledge?${new URLSearchParams({ q })}`);
+        }}><label>Search this organization<input type="search" name="q" maxLength={180} placeholder="Search meetings, tasks, decisions, and documents" /></label>
+          <div className="ws-inline"><button>Search knowledge</button><button type="button" className="ws-quiet" onClick={() => palette.current?.close()}>Close</button></div>
+        </form>
+        <nav aria-label="Jump to page" className="ws-palette-links">{pages.map(([label, path]) => <Link key={label} to={base + path} onClick={() => palette.current?.close()}>{label}</Link>)}</nav>
+      </dialog>
+      {!data && (error ? <Feedback error={error} /> : <div className="ws-skeleton" role="status" aria-label="Loading organization">
+        <span /><span /><span />
+      </div>)}
       {data && <div key={org + page + (meetingId ?? '')}>
         {page === 'Overview' && <Overview data={data} />}
         {page === 'Meetings' && (meetingId
-          ? <MeetingDetailView data={data} refresh={refresh} meetingId={meetingId} />
+          ? <MeetingDetailView key={meetingId} data={data} refresh={refresh} meetingId={meetingId} />
           : <MeetingsPanel data={data} refresh={refresh} />)}
-        {page === 'Tasks' && <TasksPanel data={data} refresh={refresh} />}
-        {page === 'Projects' && <ProjectsPanel data={data} refresh={refresh} />}
-        {page === 'Members' && <MembersPanel data={data} refresh={refresh} />}
-        {page === 'Insights' && <InsightsPanel data={data} />}
+        {(page === 'Team Tasks' || page === 'My Tasks') && <TasksPanel data={data} refresh={refresh} mine={page === 'My Tasks'} />}
+        {page === 'Projects' && <><ProjectsPanel data={data} refresh={refresh} /><ProjectDetailsPanel data={data} refresh={refresh} /></>}
+        {page === 'Members' && <><MembersPanel data={data} refresh={refresh} /><MemberProfilesPanel data={data} refresh={refresh} /></>}
+        {page === 'Departments' && <DepartmentPanel data={data} refresh={refresh} />}
+        {page === 'Analytics' && <><OrganizationInsights data={data} refresh={refresh} /><InsightsPanel data={data} /></>}
+        {page === 'Calendar' && <WorkspaceCalendar data={data} refresh={refresh} />}
+        {page === 'Knowledge Base' && <KnowledgePanel data={data} refresh={refresh} />}
+        {page === 'Notifications' && <><WorkspaceNotifications workspaceId={data.organization.id} /><BriefingsPanel workspaceId={data.organization.id} /></>}
         {page === 'Settings' && <section className="ws-card"><h2>Organization settings</h2>
           {data.role === 'admin' ? <SettingsPanel data={data} refresh={refresh} /> : <p>{data.organization.description || 'No description added.'}</p>}
         </section>}
@@ -166,9 +209,16 @@ function Overview({ data }: { data: WorkspaceSnapshot }) {
   const base = `/workspaces/${data.organization.id}`;
   const upcoming = data.meetings.filter((meeting) => meeting.status === 'scheduled' && Date.parse(meeting.starts_at) > Date.now()).reverse();
   const counts = metricCounts(data.tasks);
+  const decisions = data.meetings.flatMap((meeting) => (meeting.decisions ?? []).map((decision) => ({ meeting, decision })));
+  const deadlines = data.tasks.filter((task) => task.due_date && task.organization_stage !== 'done' && !overdue(task))
+    .sort((a, b) => Date.parse(a.due_date!) - Date.parse(b.due_date!)).slice(0, 6);
+  const workload = data.members.map((member) => ({ ...member, open: data.tasks.filter((task) => task.user_id === member.user_id && task.organization_stage !== 'done').length }))
+    .sort((a, b) => b.open - a.open).slice(0, 5);
   const metrics = { Members: data.members.length, 'Active projects': data.projects.filter((project) => project.status === 'active').length,
     'Upcoming meetings': upcoming.length, Pending: counts.total - counts.complete, Completed: counts.complete, Overdue: counts.overdue };
   return <>
+    <section className="ws-card ws-overview-lead"><div><h2>Turn conversations into execution.</h2><p>Review decisions, commitments, and what your organization needs next.</p></div>
+      <Link to={`${base}/meetings`} className="ws-meeting-action">Open meetings</Link></section>
     <div className="ws-metrics">{Object.entries(metrics).map(([label, value]) => <div className="ws-card" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
     <div className="ws-grid">
       <section className="ws-card"><h2>Upcoming meetings</h2>{!upcoming.length && <Empty>No meetings scheduled.</Empty>}
@@ -179,34 +229,52 @@ function Overview({ data }: { data: WorkspaceSnapshot }) {
         <ul className="ws-list">{data.meetings.filter((meeting) => meeting.has_analysis).slice(0, 5).map((meeting) =>
           <li key={meeting.id}><Link to={`${base}/meetings/${meeting.id}`}>{meeting.title}</Link><time>{dateLabel(meeting.starts_at)}</time></li>)}</ul>
       </section>
+      <section className="ws-card"><h2>Recent decisions</h2>{!decisions.length && <Empty>Analyze a meeting to see its decisions here.</Empty>}
+        <ul className="ws-list">{decisions.slice(0, 5).map(({ meeting, decision }, index) => <li key={`${meeting.id}:${index}`}><div>
+          <p>{decision.text}</p><Link to={`${base}/meetings/${meeting.id}`}>{meeting.title}</Link></div></li>)}</ul>
+      </section>
+      <section className="ws-card"><h2>Upcoming deadlines</h2>{!deadlines.length && <Empty>No upcoming deadlines.</Empty>}
+        <ul className="ws-list">{deadlines.map((task) => <li key={task.id}><Link to={`${base}/tasks?task=${task.id}`}>{task.title}</Link><time>{dateLabel(task.due_date)}</time></li>)}</ul>
+      </section>
+      <section className="ws-card"><h2>Project completion</h2>{!data.projects.length && <Empty>No projects yet.</Empty>}
+        {data.projects.slice(0, 5).map((project) => {
+          const progress = metricCounts(data.tasks.filter((task) => task.organization_project_id === project.id));
+          const percent = progress.total ? Math.round(progress.complete * 100 / progress.total) : 0;
+          return <div className="ws-progress" key={project.id}><div className="ws-row"><Link to={`${base}/projects`}>{project.name}</Link><strong>{percent}%</strong></div>
+            <progress aria-label={`${project.name} completion`} value={percent} max={100} /></div>;
+        })}
+      </section>
+      <section className="ws-card"><div className="ws-row"><h2>Team workload</h2><Link to={`${base}/insights`}>View analytics</Link></div>
+        <ul className="ws-list">{workload.map((entry) => <li key={entry.user_id}><span>{memberName(data, entry.user_id)}</span><strong>{entry.open} open</strong></li>)}</ul>
+      </section>
       <section className="ws-card"><h2>Team activity</h2>
         {!data.activity.length && <Empty>No visible activity yet.</Empty>}
         <ul className="ws-list">{data.activity.slice(0, 6).map((item) => <li key={item.id}>
           <span>{memberName(data, item.actor_id)} · {item.kind.replaceAll('_', ' ')}</span><time>{dateLabel(item.created_at)}</time>
         </li>)}</ul>
       </section>
-      <section className="ws-card"><h2>Overdue work</h2>
-        {!counts.overdue && <Empty>No overdue tasks.</Empty>}
-        <ul className="ws-list">{data.tasks.filter(overdue).slice(0, 5).map((task) => <li key={task.id}><Link to={base + '/tasks'}>{task.title}</Link><span>{memberName(data, task.user_id)}</span></li>)}</ul>
+      <section className="ws-card"><h2>Needs attention</h2>
+        {!counts.overdue && !data.tasks.some((task) => task.organization_stage === 'blocked') && <Empty>No overdue or blocked tasks.</Empty>}
+        <ul className="ws-list">{data.tasks.filter((task) => overdue(task) || task.organization_stage === 'blocked').slice(0, 5).map((task) =>
+          <li key={task.id}><Link to={`${base}/tasks?task=${task.id}`}>{task.title}</Link><span>{overdue(task) ? 'Overdue' : 'Blocked'}</span></li>)}</ul>
       </section>
     </div>
     <JerryPanel org={data.organization.id} />
-    <WorkspaceNotifications workspaceId={data.organization.id} />
   </>;
 }
 
 function WorkspaceNotifications({ workspaceId }: { workspaceId: string }) {
   const { notifications, fetchNotifications, markAsRead } = useNotificationStore();
-  const [shown, setShown] = useState(false);
   const [ready, setReady] = useState(false);
+  useEffect(() => { void fetchNotifications().finally(() => setReady(true)); }, [fetchNotifications]);
+  const visible = notifications.filter((item) => item.organization_id === workspaceId);
   return <section className="ws-card"><div className="ws-row"><h2>Notifications</h2>
     <button onClick={() => {
-      setShown(!shown);
-      if (!shown) { setReady(false); void fetchNotifications().finally(() => setReady(true)); }
-    }}>{shown ? 'Hide notifications' : 'View notifications'}</button></div>
-    {shown && (ready ? <ul className="ws-list">{notifications.filter((item) => item.organization_id === workspaceId)
+      setReady(false); void fetchNotifications().finally(() => setReady(true));
+    }}>Refresh</button></div>
+    {ready ? !visible.length ? <Empty>No workspace notifications yet.</Empty> : <ul className="ws-list">{visible
       .slice(0, 12).map((item) => <li key={item.id}><div><p>{item.message}</p><time>{dateLabel(item.created_at)}</time></div>
-        {!item.is_read && <button onClick={() => void markAsRead(item.id)}>Mark read</button>}</li>)}</ul> : <Feedback busy />)}
+        {!item.is_read && <button onClick={() => void markAsRead(item.id)}>Mark read</button>}</li>)}</ul> : <Feedback busy />}
     <Link to={`/workspaces/${workspaceId}/tasks`}>See your workspace tasks</Link>
   </section>;
 }
@@ -224,19 +292,11 @@ function JerryPanel({ org }: { org: string }) {
 }
 
 function MembersPanel({ data, refresh }: WorkspaceProps) {
-  const action = useAction();
   const base = `/${data.organization.id}`;
-  const currentUser = useAuthStore((state) => state.user?.id);
   return <div className="ws-grid"><section className="ws-card"><h2>Member directory</h2>
     <ul className="ws-list">{data.members.map((member) => <li key={member.user_id}>
       <span><strong>{member.name || member.email}</strong><br />{member.name && member.email}</span>
-      {data.role === 'admin' && currentUser !== member.user_id
-        ? <select aria-label={`Role for ${member.name || member.email}`} value={member.role} disabled={action.busy} onChange={(event) => {
-          const role = event.target.value;
-          void action.run(async () => { await workspaceRequest(base + '/members/' + member.user_id, 'PATCH', { role }); await refresh(); }, 'Role updated');
-        }}><option>member</option><option>manager</option><option>admin</option></select>
-        : <span className="ws-tag">{member.role}</span>}
-    </li>)}</ul><Feedback {...action} /></section>
+    </li>)}</ul></section>
     {data.role === 'admin' && <MemberAccessForm base={base} refresh={refresh} />}
   </div>;
 }
@@ -279,7 +339,7 @@ function MemberAccessForm({ base, refresh }: { base: string; refresh: WorkspaceP
       });
     }}>
       <label>Email<input name="email" type="email" required disabled={action.busy} aria-describedby={invite ? undefined : 'ws-direct-member-hint'} /></label>
-      {!invite && <small id="ws-direct-member-hint">Use the email from their verified FlowTask account.</small>}
+      {!invite && <small id="ws-direct-member-hint">Use the email from their verified RelayOps account.</small>}
       <label>Role<select name="role" disabled={action.busy}><option value="member">Member</option><option value="manager">Manager</option></select></label>
       {invite && <label className="ws-check"><input name="send_email" type="checkbox" disabled={action.busy} /> Email the invitation</label>}
       <button disabled={action.busy}>{invite ? 'Create invitation' : 'Add member'}</button>

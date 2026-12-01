@@ -35,7 +35,7 @@ export const Sidebar: React.FC = () => {
     <aside className="hidden md:flex flex-col w-64 h-screen border-r border-stone-300/50 bg-surface fixed left-0 top-0 z-20">
       <div className="p-6">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <span className="text-accent">⚡</span> FlowTask
+          <span className="text-accent">⚡</span> RelayOps
         </h1>
       </div>
 

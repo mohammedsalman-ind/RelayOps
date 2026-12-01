@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { toast, Toaster } from 'react-hot-toast';
 import { AppShell } from './new-ui/AppShell';
-import Auth from './new-ui/screens/onboarding/auth';
+import Auth, { organizationHomePath } from './new-ui/screens/onboarding/auth';
 import Welcome from './new-ui/screens/onboarding/welcome';
-import Intro from './new-ui/screens/onboarding/intro';
 import Today from './new-ui/screens/tabs/today';
 import Tasks from './new-ui/screens/tabs/tasks';
 import Calendar from './new-ui/screens/tabs/calendar';
@@ -21,13 +20,13 @@ import { WorkspaceEntry, workspaceChooserPath } from './new-ui/screens/workspace
 
 function RequireAuth() {
   const { isAuthenticated, isLoading } = useAuthStore();
-  if (isLoading) return <div className="flow-loading" role="status">Loading FlowTask…</div>;
+  if (isLoading) return <div className="flow-loading" role="status">Loading RelayOps…</div>;
   return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
 function AuthPage({ mode }: { mode: 'create' | 'login' }) {
   const authenticated = useAuthStore((state) => state.isAuthenticated);
-  return authenticated ? <Navigate to={workspaceChooserPath} replace /> : <Auth initialMode={mode} />;
+  return authenticated ? <Navigate to={organizationHomePath} replace /> : <Auth initialMode={mode} />;
 }
 
 function AppRoutes() {
@@ -50,14 +49,14 @@ function AppRoutes() {
     return () => window.removeEventListener('flowtask:error', onError);
   }, []);
 
-  if (!ready) return <div className="flow-loading" role="status">Getting your day ready…</div>;
+  if (!ready) return <div className="flow-loading" role="status">Loading RelayOps…</div>;
 
   return (
     <>
       <Routes>
-        <Route path="/" element={<Navigate to={isAuthenticated ? workspaceChooserPath : '/welcome'} replace />} />
-        <Route path="/welcome" element={isAuthenticated ? <Navigate to={workspaceChooserPath} replace /> : <div className="flow-introduction"><Welcome /></div>} />
-        <Route path="/intro" element={isAuthenticated ? <Navigate to={workspaceChooserPath} replace /> : <div className="flow-introduction"><Intro /></div>} />
+        <Route path="/" element={isAuthenticated ? <Navigate to={organizationHomePath} replace /> : <Welcome />} />
+        <Route path="/welcome" element={<Navigate to="/" replace />} />
+        <Route path="/intro" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="create" />} />
         <Route path="/join/:token" element={<JoinWorkspace />} />

@@ -140,7 +140,7 @@ export default function LoginScreen({ navigation, route }: any) {
       >
         <Animated.View entering={FadeInDown.duration(450).springify().damping(16)} style={styles.head}>
           <AppText variant="micro" style={styles.eyebrow}>
-            Welcome to FlowTask
+            Welcome to RelayOps
           </AppText>
           <AppText variant="display" style={[styles.title, { color: theme.text }]}>
             {isCreate ? 'Create your account' : 'Welcome back'}
@@ -309,7 +309,7 @@ export default function LoginScreen({ navigation, route }: any) {
             </Pressable>
           ) : (
             <AppText variant="caption" style={[styles.legalText, { color: theme.muted }]}>
-              By continuing you agree to FlowTask's Terms & Privacy Policy.
+              By continuing you agree to RelayOps's Terms & Privacy Policy.
             </AppText>
           )}
         </View>

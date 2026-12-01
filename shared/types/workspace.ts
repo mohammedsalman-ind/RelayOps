@@ -25,6 +25,7 @@ export interface WorkspaceMeeting {
   status: 'scheduled' | 'completed' | 'cancelled';
   analysis_version: string | null;
   has_analysis?: boolean;
+  decisions?: AnalysisNote[] | null;
 }
 export interface ApprovedTask {
   title: string;
@@ -37,6 +38,7 @@ export interface ApprovedTask {
 export interface WorkspaceTask {
   id: string;
   user_id: string;
+  creator_id?: string | null;
   title: string;
   description: string;
   priority: Priority;
@@ -55,12 +57,15 @@ export interface ActionItem {
   description: string;
   evidence: string;
   assignee_text: string | null;
+  assignee_reference?: string | null;
+  assignee_evidence?: string | null;
   deadline_text: string | null;
   suggested_due_day: string | null;
   priority: Priority | null;
   assignee_id: string | null;
   match: 'matched' | 'ambiguous' | 'unmatched' | 'unspecified';
   suggested_project_id: string | null;
+  dependencies?: AnalysisNote[];
 }
 export interface MeetingAnalysis {
   overview: string;
@@ -69,6 +74,8 @@ export interface MeetingAnalysis {
   blockers: AnalysisNote[];
   next_steps: AnalysisNote[];
   action_items: ActionItem[];
+  unresolved_questions?: AnalysisNote[];
+  follow_ups?: AnalysisNote[];
 }
 export interface MeetingDetail extends WorkspaceMeeting {
   transcript: string;

@@ -1,5 +1,5 @@
 /**
- * Push notification service for FlowTask.
+ * Push notification service for RelayOps.
  *
  * Sends remote push notifications via the Expo Push Notification API.
  * This enables cross-user notifications (e.g., task assignment).

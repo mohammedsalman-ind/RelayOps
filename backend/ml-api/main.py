@@ -28,7 +28,7 @@ except Exception as e:
     print(f"Failed to initialize Gemini client: {e}")
     client = None
 
-app = FastAPI(title="FlowTask ML API")
+app = FastAPI(title="RelayOps ML API")
 app.include_router(workspace_router)
 
 # Allow frontend to access this API
@@ -602,9 +602,9 @@ def jerry_language(text: str) -> Literal["en", "hi"]:
 def jerry_reply(intent: str, language: str) -> str:
     hindi = {
         "greeting": "Namaste! Main Jerry hoon. Main aapke tasks aur meetings mein madad kar sakta hoon. Batao, kya karna hai?",
-        "conversation": "Main badhiya hoon! Aap batao, FlowTask mein kya karna hai?",
+        "conversation": "Main badhiya hoon! Aap batao, RelayOps mein kya karna hai?",
         "flowtask_help": "Main tasks bana sakta hoon, deadlines dekh sakta hoon aur meetings ke action items bata sakta hoon. Bas mujhe bolo kya karna hai.",
-        "out_of_scope": "Main Jerry, aapka FlowTask assistant hoon. Main tasks, meetings aur FlowTask activity mein madad kar sakta hoon. General knowledge questions mein madad nahi kar sakta.",
+        "out_of_scope": "Main Jerry, aapka RelayOps assistant hoon. Main tasks, meetings aur RelayOps activity mein madad kar sakta hoon. General knowledge questions mein madad nahi kar sakta.",
         "unclear": "Mujhe yeh samajh nahi aaya. Kya aap mujhe bata sakte hain kya karna hai? Tasks ya meetings ke baare mein pooch sakte ho.",
         "task_create": "Done! Task add ho gaya hai.",
         "task_query": "Aapke paas koi task nahi hai.",
@@ -616,11 +616,11 @@ def jerry_reply(intent: str, language: str) -> str:
         "meeting_action_item_query": "Meeting ke koi action items nahi mile.",
     }
     english = {
-        "greeting": "Hi! I'm Jerry. I can help with your FlowTask tasks and meetings. What can I do for you?",
-        "conversation": "I'm doing great, thanks for asking! What can I help you with in FlowTask?",
+        "greeting": "Hi! I'm Jerry. I can help with your RelayOps tasks and meetings. What can I do for you?",
+        "conversation": "I'm doing great, thanks for asking! What can I help you with in RelayOps?",
         "flowtask_help": "I can create and manage tasks, check deadlines, and answer questions about your meetings. Just tell me what you need.",
-        "out_of_scope": "I'm Jerry, your FlowTask assistant. I can help with your tasks, meetings, and FlowTask activity, but I can't help with general questions.",
-        "unclear": "I couldn't understand that as a FlowTask request. You can ask me about your tasks, meetings, or FlowTask activity.",
+        "out_of_scope": "I'm Jerry, your RelayOps assistant. I can help with your tasks, meetings, and RelayOps activity, but I can't help with general questions.",
+        "unclear": "I couldn't understand that as a RelayOps request. You can ask me about your tasks, meetings, or RelayOps activity.",
         "task_create": "Done! I've added your task.",
         "task_query": "You have no tasks matching that request.",
         "task_complete": "Done! I've marked the task as complete.",
@@ -693,7 +693,7 @@ def generate_jerry_response(text: str, ctx: ResponseContext, language: str) -> s
 
     lang_instruction = "Respond in Hindi/Hinglish. Do not translate word-for-word -- be natural." if language == "hi" else "Respond in English."
     prompt += (
-        "\n\nYou are Jerry, a friendly productivity assistant inside FlowTask.\n"
+        "\n\nYou are Jerry, a friendly productivity assistant inside RelayOps.\n"
         + lang_instruction + "\n\n"
         + "RULES:\n"
         + "- Be concise (1-3 sentences max).\n"
@@ -886,7 +886,7 @@ def classify_task_intent(text: str) -> tuple[str | None, str | None]:
     if re.search(r"\b(thanks?|thank you|shukriya|dhanyavad|great|awesome|nice|cool|ok|okay|alright)\b", lowered):
         return "conversation", None
 
-    # --- 3. FlowTask help ---
+    # --- 3. RelayOps help ---
     if re.search(
         r"\b(what can you do|help|how .*work|kya kar sakte|kya kar sakta|what do you do|tum kya karte|"
         r"tell me about flowtask|tell me about this app|what is flowtask|what can flowtask|"
@@ -1388,9 +1388,9 @@ def parse_task(request: ParseTaskRequest):
     today_str = date.today().strftime("%A, %B %d, %Y")
     _time_part = now_str.split('T')[1][:5]
     _jerry_sys = (
-        'You are Jerry, the AI assistant inside FlowTask, a productivity app.' + chr(10)
+        'You are Jerry, the AI assistant inside RelayOps, a productivity app.' + chr(10)
         + 'Your ONLY job is to understand the user natural language and return a structured JSON intent.' + chr(10)
-        + 'You are NOT a general-purpose assistant. You handle tasks, meetings, and FlowTask productivity only.' + chr(10) + chr(10)
+        + 'You are NOT a general-purpose assistant. You handle tasks, meetings, and RelayOps productivity only.' + chr(10) + chr(10)
         + 'CURRENT DATE/TIME: ' + today_str + ' at ' + _time_part + ' (server local time)' + chr(10) + chr(10)
         + '=== INTENTS (classify into exactly ONE) ===' + chr(10) + chr(10)
         + '1. greeting' + chr(10)
@@ -1422,8 +1422,8 @@ def parse_task(request: ParseTaskRequest):
         + '   Example: "Assign my report to Rahul" -> task_match="report", recipient_name="Rahul", recipient_email=null' + chr(10)
         + '   Example: "Send my report to rahul@example.com" -> task_match="report", recipient_email="rahul@example.com"' + chr(10) + chr(10)
         + '9. meeting_query - User asks about meetings or meeting summaries.' + chr(10)
-        + '10. flowtask_help - User asks what Jerry/FlowTask can do.' + chr(10)
-        + '11. out_of_scope - Unrelated to FlowTask (e.g. "What is the capital of France?"). Reply: politely decline.' + chr(10)
+        + '10. flowtask_help - User asks what Jerry/RelayOps can do.' + chr(10)
+        + '11. out_of_scope - Unrelated to RelayOps (e.g. "What is the capital of France?"). Reply: politely decline.' + chr(10)
         + '12. unclear - Cannot determine what the user wants. Reply: ask them to rephrase.' + chr(10) + chr(10)
         + '=== DATE/TIME RULES ===' + chr(10)
         + 'Resolve ALL relative dates to ISO 8601 (YYYY-MM-DDTHH:MM:SS).' + chr(10)

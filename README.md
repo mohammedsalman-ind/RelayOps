@@ -1,20 +1,20 @@
-# FlowTask — Autonomous AI Workforce Manager
+# RelayOps
 
 **Build with GraftCode · PS11 — AI Agents & MCP**
 
-Meeting decisions, overdue tasks, and team availability live in separate views. A manager has to reconcile those records and then update assignments one by one. FlowTask brings these steps into Jerry, an agent that reads the selected workspace, proposes exact changes, and executes the reviewed plan. The existing task, calendar, meeting, and notification views reflect the resulting Supabase records.
+**Turn Conversations into Execution.** RelayOps connects meeting decisions to the people, projects, and deadlines that carry them out. Upload a transcript, review Jerry’s evidence-backed action items, check team workload, and approve the assignments. The task board, notifications, and project progress reflect the resulting Supabase records.
 
-FlowTask is a task management application with a web client, Android/iOS mobile app, Node API, and Python AI service. The clients use the Node API for application requests, and the Node API persists application data in Supabase. The mobile app also uses Supabase client configuration for OAuth and password-reset flows. AI requests use the Python ML API, directly from the web voice task flow or through the Node API from mobile.
+The web app opens at organization selection after sign-in. Each organization has its own projects, meetings, member profiles, knowledge base, and task views. **My Workspace** retains the personal planner. Android and iOS keep their existing authentication and organization workflows.
 
-The web welcome screen includes a short walkthrough before registration. In the mobile app, open **More → Set up your flow** to set your planning style, favorite spaces, and reminder preferences.
+Use [the demo script](DEMO.md) to rehearse the meeting-to-execution workflow and check the Gateway activity.
 
 ## Architecture
 
-The previous web Jerry used a REST intent parser backed by Python and Node route handlers. Web Jerry now uses a bounded Gemini planning loop, a standard MCP client, and real Graftcode Gateway receivers. FlowTask keeps its existing sign-in, workspace administration, uploads, Python meeting analysis, Expo app, and database schema.
+The Node API uses the signed-in user's Supabase session. Python handles document extraction and Gemini transcript analysis. Jerry uses a bounded Gemini planning loop and discovers tools on Graftcode Gateway through MCP. The web meeting review can use the same Gateway for live workload and approved task creation.
 
 ```mermaid
 flowchart LR
-    Web["FlowTask web · Jerry and Control Center"] -->|Authenticated agent REST| Agent["Node API · planner and approval"]
+    Web["RelayOps web · Jerry and Control Center"] -->|Authenticated agent REST| Agent["Node API · planner and approval"]
     Agent -->|Structured decisions| Gemini["Gemini"]
     Agent -->|Discover and execute| Client["MCP client"]
     Client -->|Streamable HTTP| Gateway["Graftcode Gateway"]
@@ -25,7 +25,7 @@ flowchart LR
     WorkspaceGateway --> DB
     Gateway --> Vision["Graftcode Vision"]
     Client -->|Measured invocation events| Agent
-    Web -->|Auth, uploads and existing workflows| REST["FlowTask REST API"]
+    Web -->|Auth, uploads and existing workflows| REST["RelayOps REST API"]
     REST --> DB
     REST --> ML["Python meeting analysis"]
 ```
@@ -84,7 +84,7 @@ Copy the applicable `.env.example` to `.env` and set values locally. Keep `.env`
 
 | File | Variable names |
 | --- | --- |
-| `backend/node-api/.env` | `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY`, `ML_API_URL`, `FRONTEND_URL`, `AUTH_EMAIL_REDIRECT_TO`, `AUTH_AUTO_CONFIRM_EMAIL`, `ORG_AI_SHARED_SECRET`, email provider settings |
+| `backend/node-api/.env` | `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_ANON_KEY`, `ML_API_URL`, `FRONTEND_URL`, `AUTH_EMAIL_REDIRECT_TO`, `AUTH_AUTO_CONFIRM_EMAIL`, `ORG_AI_SHARED_SECRET`, optional `RELAYOPS_AUTO_BRIEFINGS`, email provider settings |
 | `backend/node-api/.env` for Jerry | `GEMINI_API_KEY`, `GEMINI_MODEL`, `FLOWTASK_GRAFT_SECRET`, `FLOWTASK_GRAFT_MCP_URL`, `FLOWTASK_GRAFT_VISION_URL`, `GC_PROJECT_KEY`, optional `FLOWTASK_GRAFT_GATEWAY_BIN` |
 | `backend/ml-api/.env` | `GEMINI_API_KEY`, `PORT`, `GEMINI_MODEL` |
 | `frontend/.env` | `VITE_NODE_API_URL`, `VITE_ML_API_URL` |
@@ -100,7 +100,7 @@ Some example files retain older integration settings that current source does no
 
 The isolated local Supabase workspace demo was verified with these SQL files in order.
 
-1. [Base FlowTask schema](database/migration.sql)
+1. [Base RelayOps schema](database/migration.sql)
 2. [010 task and assignment catch-up](backend/node-api/migrations/010_ensure_assignee_and_more.sql)
 3. [011 RLS policies](backend/node-api/migrations/011_ensure_rls_policies.sql)
 4. [012 organization workspaces](backend/node-api/migrations/012_organization_workspace.sql)
@@ -108,6 +108,10 @@ The isolated local Supabase workspace demo was verified with these SQL files in 
 6. [014 explicit Data API grants](backend/node-api/migrations/014_data_api_grants.sql)
 7. [015 direct workspace member addition](backend/node-api/migrations/015_manual_workspace_members.sql)
 8. [016 workspace meeting edits and deletion](backend/node-api/migrations/016_workspace_meeting_crud.sql)
+9. [017 organization operations and roles](backend/node-api/migrations/017_relayops_operations.sql)
+10. [018 organization memory, briefings, and agent creates](backend/node-api/migrations/018_relayops_memory.sql)
+
+If your existing Supabase project already has migration 016, apply 017 and 018 in order in its SQL Editor. Migration 017 preserves memberships and selects the earliest existing admin as the owner for each organization. It maps existing managers to Project Manager and members to Team Member. New organizations make their creator the owner.
 
 On an existing project, check its applied migrations first because some earlier SQL patches overlap. Migration 013 provides retry-safe workspace task creation and a transaction-level team visibility check for agent meeting approval. Migration 014 grants the signed-in and server roles access to the base tables they use. This is required when automatic Data API exposure is disabled. Existing row-level policies continue to control access to individual records.
 
@@ -152,13 +156,13 @@ The default local ports are 5173 (web), 4000 (Node API), and 8000 (ML API). The 
 
 Open **Organization workspaces** from the personal app. Create an organization, invite members, and open the workspace from the picker. On Expo, go to **More → Organization workspaces**. An email invitation link opens the web sign-in flow. The signed-in account must have a verified email matching the invitation.
 
-On the web, workspace admins can open **Members → Add directly** to add an existing FlowTask account by its verified email. Choose **Member** or **Manager** and select **Add member**. The account gains access immediately, and this option sends no email. If the person needs to create an account first, use **Invite** or have them sign up and confirm their email.
+On the web, workspace admins can open **Members → Add directly** to add an existing RelayOps account by its verified email. Choose **Member** or **Manager** and select **Add member**. The account gains access immediately, and this option sends no email. If the person needs to create an account first, use **Invite** or have them sign up and confirm their email.
 
-The workspace reuses FlowTask's Supabase Auth, `tasks`, and `notifications` tables, authenticated Node API client, and Gemini service. Organization meetings use their own visibility rules and storage, so the existing personal meeting assistant keeps its current workflow. Assignments are written to the existing task table under the assignee's account and appear in Today and Calendar. Workspace stage changes update the same records.
+Organization assignments appear in the organization’s **My Tasks**, **Team Tasks**, and **Calendar**. The separate personal planner remains available from **My Workspace**. Organization permissions determine which meetings, tasks, knowledge entries, and analytics a member can see.
 
 ### Setup
 
-1. Apply migrations 012 through 016 as described above before starting the API.
+1. Apply migrations 012 through 018 as described above before starting the API.
 2. Set `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `SUPABASE_ANON_KEY` in `backend/node-api/.env`. Organization routes use the signed-in user's JWT and require the anon key for RLS. Set `FRONTEND_URL` to the origin for invitation links and `ML_API_URL` if the Python API is on a different host.
 3. Set the same long, random `ORG_AI_SHARED_SECRET` in both server `.env` files. Set `GEMINI_API_KEY` in `backend/ml-api/.env`. Keep these values on the servers. Workspace AI calls send the meeting transcript or a limited set of authorized workspace records to Gemini.
 4. To send invitations by email, configure `EMAIL_PROVIDER` with `resend` or `sendgrid`, its API key, and `EMAIL_FROM`. Copyable links and the verified account's invitation inbox work with email delivery disabled.
@@ -168,7 +172,11 @@ The workspace reuses FlowTask's Supabase Auth, `tasks`, and `notifications` tabl
 
 On the web, managers and admins can use **Meetings → Meeting history** to edit a meeting's name, date and time, and transcript, or delete a meeting after confirmation. Meetings with approved tasks can still be renamed or rescheduled. Their transcript and meeting record are retained for the linked tasks.
 
-Managers and admins can create meetings and set project, agenda, status, participants, and visibility on the web. Save pasted notes or upload a text transcript. Supported audio is sent to the existing transcription service and only its returned text is saved. Run Jerry, then expand each draft to review the quoted evidence, edit the assignment, and approve it. Unknown assignees and unclear deadlines stay open for review. After the first approval, the source and analysis are locked to keep task references stable and prevent duplicate assignments on retried approval.
+Managers and admins can create meetings and set project, agenda, status, participants, and visibility. Paste notes or upload text, a text-based PDF, or supported audio. Run **Analyze with Jerry**, then review source evidence, assignee, deadline, and dependencies. Ambiguous names stay unassigned for review. For team-visible meetings, use **Review workload via Graftcode** before approving. Confirm the execution receipt on the meeting and the resulting assignment on the task board. Private meetings use the authorized database path. The transcript and analysis are locked after approval to preserve the linked evidence.
+
+Use **Departments** to organize teams, **Members** to edit skills and availability, and **Projects** to set managers, key dates, roster, and milestones. Organization owners transfer ownership from the member profile. Department heads and project managers can edit advanced operations within their assigned scope. Existing workspace actions keep the legacy manager authorization used by mobile.
+
+The knowledge base searches persistent documents, announcements, meetings, decisions, projects, and commitments under the active user's policies. For possible decision conflicts, ask Jerry to compare the related records and cite their sources. The **Notifications** page offers daily briefings and weekly progress reports. Set `RELAYOPS_AUTO_BRIEFINGS=true` to generate missing reports while a signed-in member has that page open. Reports are saved once per user, organization, and UTC period. The app generates task and meeting reminders when notifications are fetched.
 
 Organization alerts appear in the existing in-app notifications. Deadline and upcoming-meeting alerts are generated when notifications are fetched. Workspace-specific background push delivery and a retained audio archive are outside the current implementation. Expo supports workspace switching, invitations, meeting creation with pasted notes, analysis, editable approval, task status, and Jerry questions. Use the web workspace for file uploads, project and role management, follow-ups, Kanban, and insights.
 
@@ -190,12 +198,12 @@ npm run lint:frontend
 npm run lint:api
 npm run build:frontend
 npm run build:api
-node --test backend/node-api/tests/workspaceAnalysis.test.mjs
+node --test backend/node-api/tests/workspaceAnalysis.test.mjs backend/node-api/tests/meetingApproval.test.mjs
 cd backend/ml-api
 python -m pytest tests/test_workspace_ai.py -q
 ```
 
-Run `npx tsc --noEmit` from `mobile-app` for the Expo typecheck. [The SQL regression test](backend/node-api/tests/workspace.sql) runs against a disposable PostgreSQL database with the FlowTask schema, Supabase Auth roles, and the workspace migrations above. It checks role isolation, direct member addition, invitation acceptance, meeting visibility, meeting edits and deletion, repeat approval, notification deduplication, and planner synchronization.
+Run `npx tsc --noEmit` from `mobile-app` for the Expo typecheck. [The SQL regression test](backend/node-api/tests/workspace.sql) runs against a disposable PostgreSQL database with the RelayOps schema, Supabase Auth roles, and the workspace migrations above. It checks role isolation, direct member addition, invitation acceptance, meeting visibility, meeting edits and deletion, repeat approval, notification deduplication, and planner synchronization.
 
 ## Android development
 
@@ -242,7 +250,7 @@ Enable the generated Graft in Workspace Projects to load progress directly throu
 
 ## Submission checklist
 
-- [x] FlowTask source, setup instructions, integration notes, and two-minute demo script
+- [x] RelayOps source, setup instructions, integration notes, and two-minute demo script
 - [x] Official Gateway launch, dynamic discovery, receiver authorization, and disconnect/reconnect checks
 - [x] Local Supabase writes, retry deduplication, and assignment notification
 - [x] Generated npm Graft installation and a verified receiver-to-receiver call
@@ -252,9 +260,20 @@ Enable the generated Graft in Workspace Projects to load progress directly throu
 - [ ] Confirm public GitHub visibility and that secret-bearing files are excluded
 - [ ] Post the showcase with **#BuildWithGraftCode**
 
-## Docker status
+## Deployment
 
-`docker-compose.yml` currently references `frontend/Dockerfile.dev` and `backend/ml-api/Dockerfile`, which are absent. Docker Compose builds are therefore not ready to use; see the repository cleanup review before changing the build contexts or deployment behavior.
+1. Apply the pending database migrations to your Supabase project. Add your production web origin and auth callback URLs to the Supabase redirect allowlist.
+2. Set `VITE_NODE_API_URL` to the public HTTPS Node API origin before running `npm run build:frontend`. Serve `frontend/dist` with an SPA rewrite to `index.html` for browser routes.
+3. Run `npm run build:api`, then `npm run start --workspace backend/node-api`. Provide the production URLs, Supabase keys, shared secret, and Gemini credential through your host's environment settings.
+4. Run `python -m pip install -r backend/ml-api/requirements.txt`, then start `python backend/ml-api/main.py`. Keep the ML service on the internal network where possible and set `ML_API_URL` on the Node API. Serve the required public ML routes over HTTPS if you use the legacy web voice flow.
+5. Build and launch the receiver using the [Graftcode guide](GRAFTCODE_INTEGRATION.md). Use the actual Gateway endpoint and `wss://` for any browser Graft on an HTTPS deployment. Give the Node API and Gateway the same `FLOWTASK_GRAFT_SECRET` and Supabase project configuration.
+6. Configure your email provider if you want email invitations. Copyable invitation links continue to work with email delivery disabled.
+
+Deployments use the service commands above. The existing Compose definition still references missing development Dockerfiles.
+
+## Optional demo organization
+
+Point the Node environment at a disposable local Supabase instance, apply the migrations, and set a local `RELAYOPS_DEMO_PASSWORD` of at least 12 characters. Run `npm run demo:seed --workspace backend/node-api`. The seeder creates RelayOps Demo Studio with three fictional members, a project, a task, and an upload-ready meeting transcript. The command prints the owner email. Reuse the same demonstration password on subsequent runs. Use a fresh local database to reset the approval demonstration.
 
 ## License
 
